@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Useless Box soundboard</title>
+<link rel="icon" href="data:,">
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 16px; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+  .row b { width: 6em; }
+  button { min-width: 64px; min-height: 44px; touch-action: manipulation; }
+</style>
+<h1>Soundboard</h1>
+<p>Each button plays one cue at the given Annoyance. Listen for clipping and for a wooden-toy feel (R8, R9).</p>
+<div id="board"></div>
+<p>Audio state: <output id="state">not started</output></p>
+<script type="module">
+import { createSound, CUES } from '../js/sound.js';
+const sound = window.__sound = createSound(), board = document.getElementById('board'), state = document.getElementById('state');
+const row = (label, items) => {
+  const r = document.createElement('div'); r.className = 'row'; r.innerHTML = `<b>${label}</b>`;
+  for (const [text, fn, attrs = {}] of items) {
+    const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
+    for (const k in attrs) btn.setAttribute(k, attrs[k]);
+    btn.addEventListener('click', () => { sound.unlock(); fn(btn); state.value = sound.state(); }); // unlock inside the gesture, like the Switch
+    r.append(btn);
+  }
+  board.append(r);
+};
+const levels = [0, 0.5, 1];
+for (const cue of CUES) row(cue, levels.map(a => [`a ${a}`, () => sound.play(cue, { annoyance: a })]));
+row('whirr', [...levels.map(a => [`a ${a}`, () => sound.whirr(1500, { annoyance: a })]), ['stop', () => sound.stopWhirr()]]);
+row('mute', [['Sound', btn => { sound.setMuted(!sound.muted); btn.setAttribute('aria-pressed', String(!sound.muted)); }, { 'aria-pressed': 'true' }]]);
+</script>
+</html>

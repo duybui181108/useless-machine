@@ -1,0 +1,123 @@
+<!doctype html>
+<meta charset="utf-8"><title>sound</title>
+<script type="module">
+import { test, assert, done } from './assert.js';
+import { createSound, CUES } from '../js/sound.js';
+
+let rejections = 0;
+addEventListener('unhandledrejection', () => rejections++);
+
+const RATE = 48000, LEN = 96000; // 2 s
+const setup = () => { const ctx = new OfflineAudioContext(1, LEN, RATE); return { ctx, s: createSound({ makeContext: () => ctx }) }; };
+const render = async ctx => (await ctx.startRendering()).getChannelData(0);
+const peak = (d, t0 = 0, t1 = LEN / RATE) => { let m = 0; for (let i = t0 * RATE | 0; i < (t1 * RATE | 0); i++) m = Math.max(m, Math.abs(d[i])); return m; };
+const rms = (d, t0, t1) => { let s = 0; const a = t0 * RATE | 0, b = t1 * RATE | 0; for (let i = a; i < b; i++) s += d[i] * d[i]; return Math.sqrt(s / (b - a)); };
+
+test('cue list is complete', () => {
+  assert(['click', 'thunk', 'clack', 'creak', 'buzz', 'giggle'].every(c => CUES.includes(c)), 'CUES = ' + CUES);
+});
+
+test('1. each cue is audible, never above 1.0, and silent after 1 s', async () => {
+  for (const cue of CUES) for (const annoyance of [0, 1]) {
+    const { ctx, s } = setup();
+    s.unlock(); s.play(cue, { annoyance });
+    const d = await render(ctx), p = peak(d), tail = peak(d, 1, 2);
+    assert(p > 0.01, `${cue} a=${annoyance} peak ${p} too quiet`);
+    assert(p <= 1, `${cue} a=${annoyance} peak ${p} clips`);
+    assert(tail < 0.001, `${cue} a=${annoyance} still sounding after 1 s (${tail})`);
+  }
+});
+
+test('2. mute before unlock silences the first click', async () => {
+  const { ctx, s } = setup();
+  s.setMuted(true); s.unlock(); s.play('click');
+  assert(s.muted === true, 'muted getter');
+  assert(s.masterGain() === 0, 'master gain ' + s.masterGain());
+  const p = peak(await render(ctx));
+  assert(p < 0.001, 'peak ' + p);
+});
+
+test('3. muting mid-whirr drops it below 1 % within 0.1 s', async () => {
+  const { ctx, s } = setup();
+  s.unlock(); s.whirr(1500);
+  ctx.suspend(0.5).then(() => { s.setMuted(true); ctx.resume(); });
+  const d = await render(ctx), loud = rms(d, 0.2, 0.5), quiet = rms(d, 0.6, 1.0);
+  assert(loud > 0.01, 'whirr too quiet: ' + loud);
+  assert(quiet < loud * 0.01, `muted rms ${quiet} vs ${loud}`);
+});
+
+test('4. twelve cues plus a whirr at once stay at or below 1.0 (R9)', async () => {
+  for (let run = 0; run < 10; run++) { // noise is random, so one lucky render proves little
+    const { ctx, s } = setup();
+    s.unlock(); s.whirr(1500, { annoyance: 1 });
+    for (let i = 0; i < 12; i++) s.play(CUES[i % CUES.length], { annoyance: 1 });
+    const p = peak(await render(ctx));
+    assert(p > 0.01 && p <= 1, `run ${run}: peak ${p}`);
+  }
+});
+
+test('5. a second whirr leaves exactly one whirr oscillator connected', async () => {
+  const oscs = [];
+  const ctx = new OfflineAudioContext(1, LEN, RATE), make = ctx.createOscillator.bind(ctx);
+  ctx.createOscillator = () => {
+    const o = make(), c = o.connect.bind(o), dc = o.disconnect.bind(o);
+    o.connect = (...a) => { o.live = true; return c(...a); };
+    o.disconnect = (...a) => { o.live = false; return dc(...a); };
+    oscs.push(o); return o;
+  };
+  const s = createSound({ makeContext: () => ctx });
+  s.unlock(); s.whirr(1500);
+  let live;
+  ctx.suspend(0.1).then(() => { s.whirr(1500); ctx.resume(); });
+  ctx.suspend(0.5).then(() => { live = oscs.filter(o => o.live).length; ctx.resume(); });
+  await render(ctx);
+  assert(oscs.length === 2, 'oscillators made: ' + oscs.length);
+  assert(live === 1, 'connected at 0.5 s: ' + live);
+});
+
+test('methods work detached from the object (callers may destructure)', async () => {
+  const { ctx, s } = setup(), { unlock, whirr, play } = s;
+  unlock(); whirr(300); play('click');
+  const p = peak(await render(ctx), 0.1, 0.25);
+  assert(p > 0.01, 'detached whirr silent: ' + p);
+});
+
+test('6. a makeContext that throws leaves every method working', () => {
+  const s = createSound({ makeContext: () => { throw new Error('no Web Audio'); } });
+  s.unlock(); s.unlock(); s.play('click'); s.setMuted(true); s.whirr(300); s.stopWhirr(); s.setMuted(false);
+  assert(s.muted === false, 'muted getter');
+  assert(s.state() === null && s.masterGain() === null, 'state/masterGain should be null');
+});
+
+test('no context before unlock, and only one after many unlocks', () => {
+  let made = 0;
+  const s = createSound({ makeContext: () => (made++, new OfflineAudioContext(1, LEN, RATE)) });
+  s.play('click'); s.whirr(300); s.stopWhirr(); s.setMuted(true); s.setMuted(false);
+  assert(made === 0 && s.state() === null && s.masterGain() === null, 'context made before unlock');
+  s.unlock(); s.unlock(); s.unlock();
+  assert(made === 1, 'contexts made: ' + made);
+  near09(s.masterGain());
+});
+const near09 = g => assert(Math.abs(g - 0.9) < 1e-6, 'master gain ' + g);
+
+test('unmuting after a mute before unlock brings sound back (Review Focus 4)', async () => {
+  const { ctx, s } = setup();
+  s.setMuted(true); s.unlock(); s.setMuted(false);
+  ctx.suspend(0.2).then(() => { s.play('click'); ctx.resume(); });
+  const p = peak(await render(ctx), 0.2, 0.5);
+  assert(p > 0.01, 'peak ' + p);
+});
+
+test('default factory under the real autoplay policy: no gesture, no throw', () => {
+  const s = createSound();
+  s.unlock(); s.play('click'); s.whirr(200); s.setMuted(true); s.stopWhirr();
+  assert(['suspended', 'running'].includes(s.state()), 'state ' + s.state());
+});
+
+test('7. no unhandled rejection', async () => {
+  await new Promise(r => setTimeout(r, 100));
+  assert(rejections === 0, 'unhandled rejections: ' + rejections);
+});
+
+done();
+</script>
