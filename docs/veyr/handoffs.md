@@ -71,4 +71,5 @@ Contracts and gotchas that a finished step reported for later steps. Briefs for 
 ## RPG restyle (after exec)
 
 - The art is a 2D fantasy RPG scene (grass, cobblestone plaza, fence, crate with iron corners); every pivot, the hole, the knob and `#switch` keep their geometry, so `geometry.js` is unchanged.
-- The Arm belongs to a purple monster. Its head (`#monster-head`, inside `#arm-clipper` before `#arm`) is drawn fully out and the pose writer slides it down by `headDrop(armReach)`: hidden up to reach 0.3 (the peek-then-flip crack), eyes out by 0.35 (troll-close stares from under the Lid), all out from 0.7. It tilts by `-0.6 * armAngle`. `writer.html` test 13 guards the hidden range.
+- The Arm belongs to a purple monster. Its head (`#monster-head`, inside `#arm-clipper` after `#arm`, so the Arm comes out from behind it) is drawn fully out and the pose writer slides it down by `headDrop(armReach)`: hidden up to reach 0.3 (the peek-then-flip crack), whole face out by 0.35 (troll-close stares from under the 45° Lid, horns below its edge), all out from 0.7. It tilts by `-0.6 * armAngle`; googly pupils (`#pupil-l`, `#pupil-r`) jiggle up to 1.5 units with reach, angle and lever. `writer.html` test 13 guards the hidden range.
+- Scene: a row of round trees and a round-top fence behind the Box, a shaded cobblestone plaza under it, shaded planks; all static.
