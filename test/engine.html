@@ -1,0 +1,198 @@
+<!doctype html>
+<meta charset="utf-8"><title>engine</title>
+<script type="module">
+import { test, assert, near, mulberry32, done } from './assert.js';
+import { HOME, EASE, createEngine } from '../js/engine.js';
+
+let rejections = 0;
+addEventListener('unhandledrejection', () => rejections++);
+
+// Fake time: manual engine, no rAF. adv(ms) ticks in steps of <= 16 ms and lets script continuations run between ticks.
+const flush = async () => { for (let i = 0; i < 20; i++) await 0; };
+function rig(opts = {}) {
+  const renders = [], traces = [];
+  const e = createEngine({ render: p => renders.push(p), trace: s => traces.push(s), manual: true, ...opts });
+  let now = 0;
+  e.tick(0);
+  const adv = async (ms, onTick) => {
+    const end = now + ms;
+    while (now < end) { now = Math.min(end, now + 16); e.tick(now); onTick?.(); await flush(); }
+  };
+  return { e, adv, renders, traces, at: () => now };
+}
+const settled = p => { const s = { done: false, value: undefined }; p.then(v => { s.done = true; s.value = v; }); return s; };
+const forever = b => b.hold(1e12);
+
+test('1 linear lid 0->60 over 300 ms', async () => {
+  const { e, adv } = rig();
+  let tw;
+  const run = settled(e.run(async b => { tw = settled(b.tween({ lid: 60 }, 300, 'linear')); await forever(b); }));
+  await adv(150);
+  near(e.pose.lid, 30, 1e-9, 'lid at 150 ms');
+  assert(!tw.done, 'tween resolved early');
+  await adv(150);
+  near(e.pose.lid, 60, 1e-9, 'lid at 300 ms');
+  assert(tw.done, 'tween not resolved at 300 ms');
+  assert(!run.done, 'run ended while script still holds');
+});
+
+test('2 easings map 0->0 and 1->1; overshoot peaks above 1', () => {
+  for (const [k, f] of Object.entries(EASE)) { near(f(0), 0, 1e-12, k + '(0)'); near(f(1), 1, 1e-12, k + '(1)'); }
+  for (const k of ['linear', 'in', 'out', 'inOut', 'overshoot']) assert(typeof EASE[k] === 'function', 'missing ' + k);
+  let peak = 0;
+  for (let i = 0; i <= 1000; i++) peak = Math.max(peak, EASE.overshoot(i / 1000));
+  assert(peak > 1.05 && peak < 1.11, 'overshoot peak ' + peak);
+  near(EASE.inOut(0.5), 0.5, 1e-12, 'inOut midpoint');
+});
+
+test('3 hold(200) resolves at 200 ms, not 199', async () => {
+  const { e, adv } = rig();
+  let h;
+  e.run(async b => { h = settled(b.hold(200)); await forever(b); });
+  await adv(199);
+  assert(!h.done, 'hold resolved at 199');
+  await adv(1);
+  assert(h.done, 'hold not resolved at 200');
+});
+
+test('4 cancel mid-tween freezes pose, resolves false, silences the script, hands off continuously', async () => {
+  const { e, adv } = rig();
+  let after = false;
+  const run = settled(e.run(async b => { await b.tween({ lid: 60 }, 300, 'linear'); after = true; }));
+  await adv(150);
+  const mid = e.pose.lid;
+  e.cancel();
+  await flush();
+  assert(run.done && run.value === false, 'run did not resolve false');
+  assert(!e.busy, 'busy after cancel');
+  await adv(5000);
+  near(e.pose.lid, mid, 0, 'pose moved after cancel');
+  assert(!after, 'cancelled script continued');
+  const next = settled(e.run(b => b.tween({ lid: 0 }, 300)));
+  assert(e.busy, 'not busy during run');
+  await adv(1);
+  near(e.pose.lid, mid, 0.5, 'jump on hand-off');
+  await adv(400);
+  assert(next.done && next.value === true, 'second run did not resolve true');
+  near(e.pose.lid, 0, 1e-9);
+  assert(!e.busy, 'busy after finish');
+});
+
+test('5 same-prop replacement starts from the current value', async () => {
+  const { e, adv } = rig();
+  let b;
+  e.run(async x => { b = x; await forever(x); });
+  const first = settled(b.tween({ lid: 60 }, 300, 'linear'));
+  await adv(150);
+  const second = settled(b.tween({ lid: 0 }, 100, 'linear'));
+  await flush();
+  assert(first.done, 'replaced tween did not resolve at once');
+  near(e.pose.lid, 30, 1e-9, 'start value');
+  await adv(50);
+  near(e.pose.lid, 15, 1e-9, 'second tween midway');
+  await adv(50);
+  near(e.pose.lid, 0, 1e-9);
+  assert(second.done);
+});
+
+test('6 dt clamp: a 10 s gap advances only 50 ms', async () => {
+  const e = createEngine({ render() {}, manual: true });
+  e.run(b => b.tween({ lid: 60 }, 300, 'linear'));
+  e.tick(0);
+  e.tick(10000);
+  near(e.pose.lid, 60 * 50 / 300, 1e-9);
+});
+
+test('7 speed 2 finishes a 300 ms tween at 150 ms', async () => {
+  const { e, adv, traces } = rig();
+  const run = settled(e.run(b => b.tween({ lid: 60 }, 300, 'linear'), { speed: 2 }));
+  assert(traces[0].ms === 150, 'traced ms ' + traces[0].ms);
+  await adv(140);
+  assert(!run.done, 'finished too early');
+  await adv(10);
+  near(e.pose.lid, 60, 1e-9);
+  assert(run.done && run.value === true, 'not finished at 150 ms');
+});
+
+test('8 reduced: 150 ms cap, no box motion, no overshoot, holds uncapped', async () => {
+  const { e, adv, traces } = rig();
+  let maxLid = 0, boxMoved = false;
+  const tw = settled(e.run(b => b.tween({ lid: 60, boxX: 5 }, 600, 'overshoot'), { reduced: true }));
+  await adv(150, () => { maxLid = Math.max(maxLid, e.pose.lid); boxMoved ||= e.pose.boxX !== 0; });
+  assert(tw.done, 'reduced tween not done by 150 ms');
+  near(e.pose.lid, 60, 1e-9);
+  assert(!boxMoved && e.pose.boxX === 0, 'boxX moved');
+  assert(maxLid <= 60, 'overshoot exceeded target: ' + maxLid);
+  assert(traces[0].ms === 150 && traces[0].ease === 'out', 'trace ' + JSON.stringify(traces[0]));
+  near(traces[0].props.boxX[1], 0, 0, 'traced boxX target');
+  const h = settled(e.run(b => b.hold(1000), { reduced: true }));
+  await adv(999);
+  assert(!h.done, 'reduced hold capped');
+  await adv(1);
+  assert(h.done, 'reduced hold not done at 1000');
+});
+
+test('9 home() from a random pose reaches HOME exactly', async () => {
+  const r = mulberry32(9);
+  assert(Object.isFrozen(HOME) && Object.keys(HOME).length === 8, 'HOME shape');
+  for (let n = 0; n < 20; n++) {
+    const { e, adv } = rig();
+    for (const k of Object.keys(HOME)) e.pose[k] = r() < 0.2 ? 0 : (r() * 2 - 1) * 80;
+    const run = settled(e.run(b => b.home()));
+    await adv(200);
+    for (const k of Object.keys(HOME)) assert(Math.abs(e.pose[k] - HOME[k]) < 1e-9, `${k}=${e.pose[k]}`);
+    assert(run.done && run.value === true, 'home run not done');
+  }
+});
+
+test('10 1000 seeded run/cancel cycles: no exception, no rejection, home ends at HOME', async () => {
+  const rng = mulberry32(1234), PROPS = Object.keys(HOME), EASES = Object.keys(EASE);
+  const { e, adv } = rig();
+  let stale = null;
+  const script = seed => async b => {
+    const r = mulberry32(seed);
+    if (stale && r() < 0.3) { stale.tween({ lid: 50 }, 100); stale.hold(10); stale.home(); }
+    stale = b;
+    for (let i = 0, n = 1 + (r() * 6 | 0); i < n; i++) {
+      const ms = r() * 400 - 20;
+      const step = r() < 0.3 ? b.hold(ms) : b.tween({ [PROPS[r() * 8 | 0]]: r() * 2 - 1, [PROPS[r() * 8 | 0]]: r() * 2 - 1 }, ms, EASES[r() * EASES.length | 0]);
+      if (r() < 0.7) await step;
+    }
+    if (r() < 0.5) await b.home(r() * 300);
+  };
+  for (let i = 0; i < 1000; i++) {
+    e.run(script(rng() * 1e9 | 0), { speed: 1 + rng(), reduced: rng() < 0.3 });
+    if (rng() < 0.2) e.cancel();
+    await adv(rng() * 300);
+  }
+  const fin = settled(e.run(b => b.home()));
+  await adv(400);
+  assert(fin.done && fin.value === true, 'final home run not done');
+  for (const k of PROPS) assert(Math.abs(e.pose[k]) < 1e-9, `${k}=${e.pose[k]}`);
+  await new Promise(ok => setTimeout(ok, 50));
+  assert(rejections === 0, 'unhandled rejections: ' + rejections);
+});
+
+test('11 render gets the pose on every tick', async () => {
+  const { e, adv, renders } = rig();
+  e.run(b => b.tween({ lid: 30 }, 100));
+  const before = renders.length;
+  await adv(160);
+  assert(renders.length - before === 10, 'renders ' + (renders.length - before));
+  assert(renders.every(p => p === e.pose), 'render arg is not the live pose');
+});
+
+test('12 real rAF loop runs a chained script to the end and then stops', async () => {
+  let frames = 0;
+  const e = createEngine({ render() { frames++; } });
+  const ok = await e.run(async b => { await b.tween({ lid: 40 }, 80); await b.hold(30); await b.home(60); });
+  assert(ok === true, 'run did not resolve true');
+  for (const k of Object.keys(HOME)) near(e.pose[k], 0, 1e-9, k);
+  assert(!e.busy, 'busy after finish');
+  const seen = frames;
+  await new Promise(r => setTimeout(r, 100));
+  assert(frames === seen, 'loop kept running while idle');
+});
+
+done();
+</script>
