@@ -1,0 +1,48 @@
+<!doctype html><meta charset="utf-8"><title>announce</title>
+<script type="module">
+import { test, assert, done } from './assert.js';
+import { createAnnouncer } from '../js/announce.js';
+
+// Fake clock + timers + stub element that records every textContent write.
+function rig(opts = {}) {
+  let t = 0, timers = [], writes = [], text = '';
+  const el = { get textContent() { return text; }, set textContent(v) { text = v; writes.push([t, v]); } };
+  const say = createAnnouncer(el, { ...opts, now: () => t,
+    setTimer: (fn, ms) => { const h = { fn, at: t + ms }; timers.push(h); return h; },
+    clearTimer: h => { timers = timers.filter(x => x !== h); } });
+  const advance = ms => { const end = t + ms;
+    for (;;) { const n = timers.filter(x => x.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!n) break; timers = timers.filter(x => x !== n); t = n.at; n.fn(); }
+    t = end; };
+  return { say, advance, el, writes };
+}
+
+test('one say writes at once', () => {
+  const r = rig(); r.say('Switch on');
+  assert(r.el.textContent === 'Switch on'); assert(r.writes.length === 1);
+});
+test('say within merge window: last wins at 500 ms, no third text', () => {
+  const r = rig(); r.say('Switch on'); r.advance(100); r.say('The Box switched it off');
+  assert(r.el.textContent === 'Switch on', 'still first at 100');
+  r.advance(399); assert(r.el.textContent === 'Switch on', 'still first at 499');
+  r.advance(1); assert(r.el.textContent === 'The Box switched it off', 'second at 500');
+  r.advance(2000);
+  assert(r.writes.map(w => w[1]).join('|') === 'Switch on|The Box switched it off', 'writes ' + r.writes.map(w => w[1]));
+});
+test('same text 1000 ms apart: cleared, then rewritten after 100 ms', () => {
+  const r = rig(); r.say('Switch on'); r.advance(1000); r.say('Switch on');
+  r.advance(50); assert(r.el.textContent === '', 'empty at +50');
+  r.advance(50); assert(r.el.textContent === 'Switch on', 'text at +100');
+});
+test('ten says within 200 ms: last text, at most 2 writes', () => {
+  const r = rig();
+  for (let i = 0; i < 10; i++) { r.say('t' + i); r.advance(20); }
+  r.advance(2000);
+  assert(r.el.textContent === 't9', 'final ' + r.el.textContent);
+  assert(r.writes.length <= 2, 'writes ' + r.writes.length);
+});
+test('works with defaults on a real element', () => {
+  const p = document.createElement('p'); createAnnouncer(p)('hi'); assert(p.textContent === 'hi');
+});
+await done();
+</script>
