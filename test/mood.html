@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8"><title>mood</title>
+<script type="module">
+import { test, assert, mulberry32, done } from './assert.js';
+import { createMood } from '../js/mood.js';
+const R = (id, tier, home, spread) => ({ id, tier, home, spread });
+const I = (id, again, beaten) => ({ id, tier: 'interruption', kinds: { again, beaten } });
+const B = [
+  R('quick-dismissal', 'calm', 0.5, 1.0), R('hesitant', 'calm', 0.1), R('peek-then-flip', 'calm', 0.15), R('sluggish', 'calm', 0.05),
+  R('wait-then-strike', 'irritated', 0.4), R('half-flip-tease', 'irritated', 0.45), R('fake-out', 'irritated', 0.5),
+  R('lid-clap', 'irritated', 0.55), R('troll-close', 'irritated', 0.4),
+  R('quadruple-clap', 'furious', 0.85), R('tantrum', 'furious', 0.95),
+  I('block-pin', 1, 0.3), I('whack', 1, 0.5), I('insist', 0.3, 1),
+];
+const home = Object.fromEntries(B.map((b) => [b.id, b.home]));
+let t = 0;
+const mk = (seed) => createMood({ behaviors: B, now: () => t, rng: mulberry32(seed) });
+// Raise annoyance to about a with flips at the current fake time (no decay between them).
+const setA = (m, a) => { while (m.annoyance() < a - 0.06) m.flip(); };
+
+test('never the same id twice, mixed kinds, random annoyance', () => {
+  t = 0; const m = mk(1), r = mulberry32(2), kinds = ['flip', 'beaten', 'again'];
+  let prev = null;
+  for (let i = 0; i < 10000; i++) {
+    t += r() * 3000; if (r() < 0.5) m.flip(); else m.interrupt();
+    const p = m.pick(kinds[Math.floor(r() * 3)]);
+    assert(p.id !== prev, `repeat ${p.id} at ${i}`); prev = p.id;
+  }
+});
+test('every regular id appears over an annoyance sweep', () => {
+  t = 0; const seen = new Set();
+  for (let i = 0; i < 2000; i++) {
+    const m = mk(i + 10); setA(m, i / 1999);
+    seen.add(m.pick('flip').id);
+  }
+  for (const b of B.filter((b) => b.tier !== 'interruption')) assert(seen.has(b.id), 'missing ' + b.id);
+});
+test('eight flips 300 ms apart reach >= 0.6', () => {
+  t = 0; const m = mk(4);
+  for (let i = 0; i < 8; i++) { m.flip(); t += 300; }
+  assert(m.annoyance() >= 0.6, 'got ' + m.annoyance());
+});
+test('decays below 0.1 after 10 s', () => {
+  t = 0; const m = mk(5); for (let i = 0; i < 20; i++) m.flip();
+  assert(m.annoyance() === 1, 'not 1: ' + m.annoyance());
+  t += 10000; assert(m.annoyance() < 0.1, 'got ' + m.annoyance());
+});
+const share = (a, pred) => {
+  let n = 0;
+  for (let i = 0; i < 2000; i++) { t = 0; const m = mk(i + 100); setA(m, a); if (pred(home[m.pick('flip').id])) n++; }
+  return n / 2000;
+};
+test('calm at a=0.05', () => { const s = share(0.05, (h) => h <= 0.2); assert(s >= 0.5, 'share ' + s); });
+test('furious at a=0.9', () => {
+  const hi = share(0.9, (h) => h >= 0.7), lo = share(0.9, (h) => h <= 0.2);
+  assert(hi >= 0.4, 'hi ' + hi); assert(lo <= 0.05, 'lo ' + lo);
+});
+test('interruption kinds', () => {
+  for (const [kind, want] of [['beaten', ['insist']], ['again', ['block-pin', 'whack']]]) {
+    const m = mk(7), c = {};
+    for (let i = 0; i < 3000; i++) { const p = m.pick(kind); assert(p.tier === 'interruption'); c[p.id] = (c[p.id] || 0) + 1; }
+    const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0][0];
+    assert(want.includes(top), `${kind} top ${top} ${JSON.stringify(c)}`);
+  }
+});
+test('force sets last and works', () => {
+  const m = mk(8); assert(m.last === null);
+  assert(m.pick('flip', 'tantrum').id === 'tantrum' && m.last === 'tantrum');
+  assert(m.pick('flip').id !== 'tantrum');
+});
+test('single-member pool falls back', () => {
+  const m = createMood({ behaviors: [B[0], I('x', 1, 1)], now: () => 0, rng: mulberry32(1) });
+  assert(m.pick('flip').id === 'quick-dismissal' && m.pick('flip').id === 'quick-dismissal');
+});
+done();
+</script>
