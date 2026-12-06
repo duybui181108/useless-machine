@@ -33,6 +33,9 @@ Task: web "Useless Box" (see docs/veyr/brief.md).
 - exec 17 done → test/check-shipped.mjs (Sonnet 5.5 medium; red on planted Vietnamese, localStorage, oversize, off-site script; proto and `--url` paths not shown to fail). First load 20.2 KB.
 - exec 18 done → test/perf.mjs; art unchanged (Sonnet 5.5 medium). Headed Chrome, 4× CPU: 98.7–99.7 % on time, 0 long tasks.
 - exec group F merged and rerun on `main` by the main session: check-shipped PASS (20.2 KB), fit PASS (9 sizes + rotate), fuzz runs=3 PASS normal and reduced, perf PASS (99.7 % on time, 0 long tasks, 6 cells).
+- exec 19 done → test/flows.mjs; no product change (Sonnet 5.5 medium). Rerun on `main`: 9/9 items PASS, headless, real autoplay policy, audio `running` after the first trusted key.
+- exec 20 done → test/reduced.mjs, test/shot.mjs `--reduced` (Sonnet 5.5 medium). Rerun on `main`: PASS. The worker had no negative control; the main session ran one (scratchpad `neg-reduced.mjs`): without reduced motion, tantrum moves the Box up to 3 units, so the reduced check can tell the difference.
+- exec order change: review (6) and fixes (7) run **before** step 21 (deploy), so nothing is published before it is reviewed. Steps 21–23 follow the fixes.
 - exec group E merged: `behaviors.html?file=all&full=1` 73 tests PASS, also with `reduced=1`; conductor, mood, engine, markup, pivots, index.html PASS.
 - (history) plan 3 decide first attempt: STOPPED. The `veyr:fable-max` agent hit the Fable usage limit (resets 2026-12-08 14:00 Asia/Ho_Chi_Minh). No decision.md yet. The user chose to rerun step 3 on Opus 5.5 high (`veyr:opus-high`): substitution, list it under "Models used".
 
