@@ -33,7 +33,7 @@ Contracts and gotchas that a finished step reported for later steps. Briefs for 
 - Between 0° and about 14° the Lid is seen almost edge-on and reads as a thin plank: fine in quick passes, avoid long holds there.
 - Above reach ~0.9 the elbow shows at the hole and the finger lies flat over the top face toward the Switch.
 - The lamp is at (258, 238); it shows only when `light` > 0.
-- `#switch` is centred on the lever's middle (276,180), not on `LEVER_PIVOT`; step 16's 4 % tolerance covers it.
+- `#switch` is centred at (272.4,178) in viewBox units, `max(48px, 12%)` square, so it covers the knob at OFF and at ON at every size (exec 7, review A1; `fit.mjs` clicks both knob positions).
 - `test/shot.mjs <page> <out.png> [--viewport WxH]` takes a screenshot; `test/out/` is git-ignored.
 
 ## From step 10 (conductor, registry) — for steps 11–15
@@ -54,6 +54,16 @@ Contracts and gotchas that a finished step reported for later steps. Briefs for 
 ## From steps 11–14 (Behaviors) — for steps 15–20 and review
 - All 14 Behaviors are registered; `behaviors.html?file=all&full=1` passes, also with `reduced=1`.
 - `armAngle` sign in this art: **negative lifts the finger, positive presses down** (the plan assumed the opposite for "press"). `block-pin` and `insist` press with `armReach` 1.05 and `armAngle` +10/+12. `half-flip-tease` uses −20 for its flick.
-- Known visual limit for review: `troll-close` holds the Arm at reach 0.5 under a Lid of 25°, and the finger is drawn over the Lid's front edge (the Arm is always in front of the Lid).
+- Known visual limit for review: `troll-close` holds the Arm at reach 0.5 under a Lid of 25°, and the finger is drawn over the Lid's front edge (the Arm is always in front of the Lid). **Resolved in exec 7:** Lid 70 → reach 0.35 → Lid 45 for the hold.
 - `__box` (with `?debug`) is not defined the instant `open()` returns; wait ~800 ms or poll before calling it.
 - `shot()` in `test/cdp.mjs` throws ENOENT if `test/out/` is missing; create the folder first.
+
+## Exec 7 (review fixes) changes to the contracts above
+
+- **Reduced motion swaps:** under `reduced` the engine turns any tween that moves `lid` > 10°, `armReach` > 0.15 or `armAngle` > 10° into a swap: a 0 ms jump, then a hold of the capped time (≤ 150 ms). Smaller moves still tween. `test/reduced.mjs` checks all 14 Behaviors through `__box.traces` (debug only).
+- **Overlap exception:** a fingertip (reach ≤ 0.3) over a crack (Lid ≥ 6°) is allowed; `peek-then-flip` uses it (Lid 8°, reach 0.25, angle −10). The `behaviors.html` check carries the same exception.
+- **flipOff** also moves `armReach` to 1.04 when the finger is at the lever (reach 0.95–1.04), so the lever never swings away from it. `insist` calls `flipOff` before its jab so the jab takes `armReach` over.
+- **half-flip-tease** holds at reach 1.05, angle −3.5 (fingertip on the knob's left rim) and flicks with angle +8.
+- `insist` `kinds.again` is 0.7 (was 0.3); `mood.html` keeps its own fixture.
+- Engine: a tween resolves only when no prop of it still moves; `trace` gets a copy of the props; a throwing `render` no longer stops the rAF loop. Conductor: a run that resolves `false` while current is followed by `home(200)`.
+- Sound: cues start 5 ms after `currentTime`; nothing plays while the context is `interrupted`; whirr is capped at 150 ms under reduced motion.

@@ -85,3 +85,37 @@ No lint or build step exists (plain files, no npm).
 ## Not checked by any reviewer
 
 Firefox, Safari, iOS Safari, Android Chrome on a device; real screen readers; sound by ear; real low-end phones; double-tap zoom outside the two buttons on iOS; the live Pages URL; real-time comedic feel (frames only).
+
+## Outcomes after exec 7 (commit 63e15a9)
+
+Fix agent: Opus 5.5 high, following `receiving-code-review`. Every check below was rerun by the main session on `main` after the commit's changes.
+
+| Outcome | Findings |
+|---|---|
+| Fixed | A1, A3, A4 (with the reviewer's sign corrected: hold angle −3.5, flick +8), A5, A6, A7, A8, A9, A10, A11, A12, A13, C1–C10, C12, C13 |
+| Dismissed | C11: `BEHAVIORS` is a static import of 11 regular and 3 Interruption entries (checked by `behaviors.html&full=1`), and a bare `return` would leave the Switch on, against criterion 1 |
+| Accepted | A14 (as planned) |
+| Done by the main session | A15 (progress.md renumbered, review-time snags 25–29 added) |
+| Open | A2 (deploy, step 21) |
+
+Red then green, reproduced by the main session: the old engine fails the new `reduced.mjs` on all 14 Behaviors; the old CSS fails the new `fit.mjs` at 768, 1280, 1440 and 1920 ("knob … hits rig", "0 Flips, want 2"); `fuzz.html?runs=0` now fails ("no tests ran"). The fix agent showed A5, A7, A10, C4, C9 and C10 red on planted bugs.
+
+Rerun of 6c (main session):
+
+| Command | Exit | Key output |
+|---|---|---|
+| `run.mjs` 11 pages | 0 | all PASS (engine now 13 tests) |
+| `run.mjs --no-result test/sounds.html` | 0 | PASS |
+| `run.mjs test/smoke-fail.html` | 1 (expected) | FAIL, deliberate |
+| behaviors `all&full=1`, also `&reduced=1` | 0 | 73 + 73 PASS |
+| fuzz `runs=3`, also `--reduced` | 0 | PASS |
+| `fit.mjs` | 0 | all fit, knob hit test at 9 sizes, pivot offset 3.31 % |
+| `check-shipped.mjs` | 0 | 21.3 KB first load, 56 files |
+| `perf.mjs` | 0 | 6 cells pass, 0 long tasks; one 1280 run worst frame 50 ms, exactly at the new bar; first-Flip unlock hitch 17–350 ms reported, not judged |
+| `reduced.mjs` | 0 | box offset 0/0/0; all 14 Behaviors: no big Lid/Arm tween, holds present, Switch off by the Arm |
+| `flows.mjs` ×3 | 0, 0, 0 | 9/9 each run |
+
+Main-session screenshot review: `hitbox-1280x800.png` (blue `#switch` box holds both knob positions), `live-troll-close-1400.png` (fingertip peeks out under the Lid, no crossing), `live-half-flip-tease-1100.png` (fingertip on the knob), `live-peek-then-flip-1100.png` (thin crack with a fingertip).
+
+Still known: reduced versions follow one engine rule, not decision.md §5 per Behavior (quick-dismissal swaps too; sluggish has no Arm fade because the pose has no opacity); the first-Flip `new AudioContext()` hitch is still in the product; C5/C6 not heard or tried on iOS.
+
