@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8"><title>fuzz</title>
+<iframe id="f" style="width:800px;height:800px;border:0"></iframe>
+<script type="module">
+import { test, assert, mulberry32, done } from './assert.js';
+import { lidPolygons, SHOULDER, LEVER_PIVOT } from '../js/geometry.js';
+const q = new URLSearchParams(location.search);
+const runs = +(q.get('runs') || 1), seed0 = +(q.get('seed') || 1), N = 200;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rot0 = ([x, y]) => `rotate(0.00 ${x.toFixed(2)} ${y.toFixed(2)})`; // HOME strings, as pose-writer.js formats them
+const frame = document.getElementById('f');
+
+async function fuzz(seed) {
+  const errors = [], rng = mulberry32(seed);
+  frame.src = '../index.html?debug';
+  await new Promise(r => frame.addEventListener('load', r, { once: true }));
+  const w = frame.contentWindow, d = frame.contentDocument;
+  w.addEventListener('error', e => errors.push('error: ' + e.message));
+  w.addEventListener('unhandledrejection', e => errors.push('rejection: ' + (e.reason?.message || e.reason)));
+  for (let i = 0; i < 100 && !w.__box; i++) await sleep(50); // __box appears shortly after load
+  assert(w.__box, 'no __box (iframe did not boot)');
+  const sw = d.getElementById('switch');
+  for (let i = 0; i < N; i++) { sw.click(); await sleep(rng() * 150); }
+  const el = id => d.getElementById(id), log = w.__box.log, bad = [];
+  const idle = async () => { for (let i = 0; i < 200 && !w.__box.isIdle(); i++) await sleep(100); }; // up to 20 s
+  await idle();
+  // (c) the log of the fuzz phase
+  if (log.length !== N) bad.push(`log has ${log.length} entries, expected ${N}`);
+  log.forEach((e, i) => {
+    if (i && log[i - 1].id === e.id) bad.push(`repeat id ${e.id} at ${i}`);
+    if ((e.kind === 'flip') === (e.tier === 'interruption')) bad.push(`kind ${e.kind} with tier ${e.tier} at ${i}`);
+  });
+  // (a) the pose is HOME
+  const home = when => {
+    if (!w.__box.isIdle()) bad.push(`${when}: not idle: ${JSON.stringify(w.__box.state())} pose ${JSON.stringify(w.__box.pose)}`);
+    if (el('switch').getAttribute('aria-checked') !== 'false') bad.push(when + ': ' + 'switch aria-checked is not false');
+    if (el('lid-top').getAttribute('points') !== lidPolygons(0).top) bad.push(when + ': ' + 'lid-top not closed: ' + el('lid-top').getAttribute('points'));
+    if (el('arm').getAttribute('transform') !== rot0(SHOULDER)) bad.push(when + ': ' + 'arm not home: ' + el('arm').getAttribute('transform'));
+    if (el('lever').getAttribute('transform') !== rot0(LEVER_PIVOT)) bad.push(when + ': ' + 'lever not home: ' + el('lever').getAttribute('transform'));
+    const rt = el('rig').style.transform;
+    if (rt && !(rt.match(/-?[\d.]+/g) || []).every(n => +n === 0)) bad.push(when + ': ' + 'rig not home: ' + rt);
+  };
+  await idle();
+  home('after fuzz');
+  // (d) 0-150 ms clicks leave almost every Flip an Interruption, so the regular repertoire is walked with
+  // patient Flips (each waits for idle) until 8 distinct regular ids have run, at most 40 Flips.
+  const regular = () => new Set(log.filter(e => e.tier !== 'interruption').map(e => e.id));
+  for (let i = 0; i < 40 && regular().size < 8; i++) { sw.click(); await sleep(50); await idle(); }
+  if (regular().size < 8) bad.push(`only ${regular().size} distinct regular ids: ${[...regular()]}`);
+  if (log.slice(N).some(e => e.kind !== 'flip')) bad.push('a patient Flip was not a flip');
+  home('after phase 2');
+  // (b) no errors
+  bad.push(...errors);
+  assert(!bad.length, `seed ${seed}: ${bad.slice(0, 8).join(' | ')}`);
+}
+
+for (let s = seed0; s < seed0 + runs; s++) test(`fuzz seed ${s}`, () => fuzz(s));
+done();
+</script>
