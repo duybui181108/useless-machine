@@ -8,8 +8,7 @@ function rig(opts = {}) {
   let t = 0, timers = [], writes = [], text = '';
   const el = { get textContent() { return text; }, set textContent(v) { text = v; writes.push([t, v]); } };
   const say = createAnnouncer(el, { ...opts, now: () => t,
-    setTimer: (fn, ms) => { const h = { fn, at: t + ms }; timers.push(h); return h; },
-    clearTimer: h => { timers = timers.filter(x => x !== h); } });
+    setTimer: (fn, ms) => { const h = { fn, at: t + ms }; timers.push(h); return h; } });
   const advance = ms => { const end = t + ms;
     for (;;) { const n = timers.filter(x => x.at <= end).sort((a, b) => a.at - b.at)[0];
       if (!n) break; timers = timers.filter(x => x !== n); t = n.at; n.fn(); }

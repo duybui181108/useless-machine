@@ -41,6 +41,21 @@ try {
     ok(!st.switchOn && st.armFlipped, `${id}: Switch ends off, flipped by the Arm (${JSON.stringify(st)})`);
     console.log(`     ${id}: light max ${m.light}`);
   }
+  // A6 / criterion 6 "no long travel": under reduced every big Lid or Arm move is a swap (0 ms) followed by a hold.
+  // Big = |change| > 10 deg of Lid, > 0.15 armReach or > 10 deg armAngle; smaller ticks (clap, jab) may still tween.
+  const BIG = { lid: 10, armReach: 0.15, armAngle: 10 };
+  const ids = await p.eval(`import('/js/behaviors/index.js').then(m => m.BEHAVIORS.map(b => b.id))`);
+  for (const id of ids) {
+    await p.eval('__box.traces.length = 0');
+    await p.eval(`__box.play(${JSON.stringify(id)})`);
+    await waitIdle(p);
+    const tr = await p.eval('__box.traces'), st = await p.eval('__box.state()');
+    const slides = tr.filter(t => t.type === 'tween' && t.ms > 0).flatMap(t => Object.entries(t.props)
+      .filter(([k, [a, b]]) => k in BIG && Math.abs(b - a) > BIG[k]).map(([k, [a, b]]) => `${k} ${+a.toFixed(2)}->${+b.toFixed(2)} in ${+t.ms.toFixed(0)} ms`));
+    const holds = tr.filter(t => t.type === 'hold' && t.ms > 0).length;
+    ok(!slides.length && holds > 0 && !st.switchOn && st.armFlipped,
+      `${id}: no big Lid/Arm tween (${slides.join(', ') || 'none'}), ${holds} holds, Switch off by the Arm`);
+  }
   ok(p.errors.length === 0, `no page errors ${p.errors.join('; ')}`);
 } catch (e) { console.log('FAIL ' + e.message); fail = true; }
 await br.close(); await srv.close();

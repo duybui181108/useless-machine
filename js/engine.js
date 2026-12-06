@@ -13,6 +13,8 @@ export const EASE = {
 };
 
 const BOX = ['boxX', 'boxY', 'boxTilt'];
+// Reduced motion: a Lid or Arm move bigger than this is a swap (jump, then hold for the capped time), never a slide.
+const SWAP = { lid: 10, armReach: 0.15, armAngle: 10 };
 const MAX_DT = 50, REDUCED_MS = 150, EPS = 1e-9;
 const never = () => new Promise(() => {});
 
@@ -27,8 +29,8 @@ export function createEngine({ render = () => {}, trace, manual = false } = {}) 
   const active = () => tweens.length > 0 || holds.length > 0;
 
   function frame(now) {
-    tick(now);
-    if (active()) requestAnimationFrame(frame); else looping = false;
+    try { tick(now); } // a throwing render must not kill the loop for good
+    finally { if (active()) requestAnimationFrame(frame); else looping = false; }
   }
   function wake() {
     if (manual || looping) return;
@@ -81,15 +83,15 @@ export function createEngine({ render = () => {}, trace, manual = false } = {}) 
         const old = tweens.find(tw => p in tw.props); // a new tween on a prop replaces the running one
         if (old) {
           delete old.props[p];
-          old.done();
-          if (Object.keys(old.props).length === 0) tweens = tweens.filter(tw => tw !== old);
+          if (Object.keys(old.props).length === 0) { tweens = tweens.filter(tw => tw !== old); old.done(); } // done only when nothing of it still moves
         }
       }
-      trace?.({ type: 'tween', props, ms, ease });
-      if (!(ms > 0)) {
+      const swap = reduced && ms > 0 && Object.keys(SWAP).some(p => p in props && Math.abs(props[p][1] - props[p][0]) > SWAP[p]);
+      trace?.({ type: 'tween', props: { ...props }, ms: swap ? 0 : ms, ease });
+      if (swap || !(ms > 0)) {
         for (const p in props) pose[p] = props[p][1];
         render(pose);
-        return Promise.resolve();
+        return swap ? wait(ms) : Promise.resolve();
       }
       return new Promise(done => {
         tweens.push({ props, start: clock, ms, ease: EASE[ease], done });
@@ -97,9 +99,8 @@ export function createEngine({ render = () => {}, trace, manual = false } = {}) 
       });
     }
 
-    function hold(ms) {
-      if (t.dead) return never();
-      ms /= speed;
+    const hold = ms => t.dead ? never() : wait(ms / speed);
+    function wait(ms) { // ms already scaled by speed
       trace?.({ type: 'hold', props: {}, ms });
       if (!(ms > 0)) return Promise.resolve();
       return new Promise(done => { holds.push({ end: clock + ms, done }); wake(); });

@@ -1,5 +1,5 @@
 // Live-region writer: merges writes within mergeMs (last text wins) and re-announces identical text.
-export function createAnnouncer(el, { mergeMs = 500, repeatGapMs = 100, now = () => performance.now(), setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+export function createAnnouncer(el, { mergeMs = 500, repeatGapMs = 100, now = () => performance.now(), setTimer = setTimeout } = {}) {
   let last = -Infinity, pending = null, timer = null;
   const put = t => { last = now(); el.textContent = t; };
   const write = t => {

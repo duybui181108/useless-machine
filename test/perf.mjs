@@ -6,6 +6,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const VPS = [{ name: '375x812', width: 375, height: 812, mobile: true, dpr: 2 }, { name: '1280x800', width: 1280, height: 800 }];
 // Each step: a Behavior id, and optionally an Interruption id played 400 ms in (whack is forced via play, not a random pick).
 const STEPS = [['tantrum'], ['quadruple-clap'], ['hesitant'], ['fake-out', 'whack']];
+const WORST = 50; // ms: no single frame after the unlock may take longer than 3 frames
 
 const INJECT = `(() => {
   const P = window.__perf = { long: [], d: [], rec: false };
@@ -25,6 +26,10 @@ try {
     const p = await br.open(`${srv.origin}/index.html?debug`, { ...vp, cpu: 4 });
     await sleep(1500);
     await p.eval(INJECT);
+    // Warm-up Flip: the first Flip unlocks audio (new AudioContext, a one-off 200-350 ms frame in headless/4x runs).
+    // It is measured on its own ('unlock ms', not judged) so the worst-frame bar below judges only the Behaviors.
+    await p.eval(`__perf.rec = true; __box.play('quick-dismissal')`); await sleep(100); await waitIdle(p);
+    const unlock = Math.max(...await p.eval('__perf.rec = false; __perf.d.splice(0)'));
     for (const [id, interrupt] of STEPS) {
       await waitIdle(p);
       await p.eval(`__perf.rec = true; __box.play(${JSON.stringify(id)})`);
@@ -35,9 +40,9 @@ try {
     const { long, d } = await p.eval('({ long: __perf.long, d: __perf.d })');
     const s = [...d].sort((a, b) => a - b), onTime = d.filter(x => x <= 25).length / d.length * 100, med = s[s.length >> 1];
     const longs = long.filter(x => x > 50).length;
-    const ok = longs === 0 && onTime >= 95 && med <= 17.5 && p.errors.length === 0;
+    const ok = longs === 0 && onTime >= 95 && med <= 17.5 && s.at(-1) <= WORST && p.errors.length === 0;
     if (!ok) fail = true;
-    rows.push({ viewport: vp.name, run: r, frames: d.length, 'on-time %': +onTime.toFixed(1), 'median ms': +med.toFixed(1), 'worst ms': +s.at(-1).toFixed(0), 'long tasks': longs, errors: p.errors.length, pass: ok });
+    rows.push({ viewport: vp.name, run: r, frames: d.length, 'on-time %': +onTime.toFixed(1), 'median ms': +med.toFixed(1), 'worst ms': +s.at(-1).toFixed(0), 'unlock ms': +unlock.toFixed(0), 'long tasks': longs, errors: p.errors.length, pass: ok });
     await p.close();
   }
 } finally { await br.close(); await srv.close(); }

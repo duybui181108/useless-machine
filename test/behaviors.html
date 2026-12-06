@@ -27,14 +27,16 @@ function rig(seed = 1) {
     if (!cur) return;
     const p = e.pose, err = m => cur.errors.length < 5 && cur.errors.push(`t=${now - cur.t0}: ${m}`);
     for (const k in RANGE) if (!(p[k] >= RANGE[k][0] - E && p[k] <= RANGE[k][1] + E)) err(`${k}=${p[k]} out of range`);
-    if (p.armReach > 0.1 && p.lid < 20) err(`armReach ${p.armReach.toFixed(3)} with lid ${p.lid.toFixed(2)} < 20`);
+    // The Arm draws in front of the Lid: out past 0.1 needs the Lid at 20+, except a fingertip (<= 0.3) over a crack (6+, peek-then-flip).
+    if (p.armReach > 0.1 && p.lid < 20 && !(p.armReach <= 0.3 && p.lid >= 6)) err(`armReach ${p.armReach.toFixed(3)} with lid ${p.lid.toFixed(2)} < 20`);
     if (reduced && (p.boxX || p.boxY || p.boxTilt)) err(`box moved under reduced: ${p.boxX},${p.boxY},${p.boxTilt}`);
   }
   // kind/on mirror the conductor: on = Switch logically on when the run starts.
   function start(beh, { speed = 1, on = true, kind = beh.tier === 'interruption' ? 'again' : 'flip' } = {}) {
     const rec = cur = { id: beh.id, flipOffs: [], sounds: [], trace: [], errors: [], t0: now, done: false };
     const extend = b => ({
-      flipOff(ms = 50) { rec.flipOffs.push({ ...e.pose }); return b.tween({ lever: 0 }, ms, 'in'); },
+      flipOff(ms = 50) { rec.flipOffs.push({ ...e.pose }); const r = e.pose.armReach; // mirrors main.js: the finger follows the lever a little
+        return b.tween({ lever: 0, ...(r > 0.95 && r < 1.04 ? { armReach: 1.04 } : {}) }, ms, 'in'); },
       sound: cue => rec.sounds.push(cue),
       whirr: ms => rec.sounds.push('whirr:' + ms),
       annoyance: (speed - 1) / 0.6, kind, rng, pose: e.pose,

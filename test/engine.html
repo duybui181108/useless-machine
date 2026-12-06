@@ -114,17 +114,23 @@ test('7 speed 2 finishes a 300 ms tween at 150 ms', async () => {
   assert(run.done && run.value === true, 'not finished at 150 ms');
 });
 
-test('8 reduced: 150 ms cap, no box motion, no overshoot, holds uncapped', async () => {
+test('8 reduced: big Lid/Arm moves swap then hold 150 ms, small ones tween capped, no box motion, no overshoot, holds uncapped', async () => {
   const { e, adv, traces } = rig();
-  let maxLid = 0, boxMoved = false;
+  let boxMoved = false;
   const tw = settled(e.run(b => b.tween({ lid: 60, boxX: 5 }, 600, 'overshoot'), { reduced: true }));
-  await adv(150, () => { maxLid = Math.max(maxLid, e.pose.lid); boxMoved ||= e.pose.boxX !== 0; });
-  assert(tw.done, 'reduced tween not done by 150 ms');
-  near(e.pose.lid, 60, 1e-9);
+  assert(e.pose.lid === 60, 'big Lid move is not an instant swap: lid ' + e.pose.lid);
+  await adv(149, () => { boxMoved ||= e.pose.boxX !== 0; });
+  assert(!tw.done, 'swap resolved before its 150 ms hold');
+  await adv(1);
+  assert(tw.done, 'reduced swap not done by 150 ms');
   assert(!boxMoved && e.pose.boxX === 0, 'boxX moved');
-  assert(maxLid <= 60, 'overshoot exceeded target: ' + maxLid);
-  assert(traces[0].ms === 150 && traces[0].ease === 'out', 'trace ' + JSON.stringify(traces[0]));
+  assert(traces[0].ms === 0 && traces[0].ease === 'out', 'trace ' + JSON.stringify(traces[0]));
+  assert(traces[1].type === 'hold' && traces[1].ms === 150, 'trace ' + JSON.stringify(traces[1]));
   near(traces[0].props.boxX[1], 0, 0, 'traced boxX target');
+  let maxLid = 0;
+  const tick = settled(e.run(b => b.tween({ lid: 68 }, 600, 'overshoot'), { reduced: true })); // an 8-degree tick still tweens
+  await adv(150, () => { maxLid = Math.max(maxLid, e.pose.lid); });
+  assert(tick.done && maxLid <= 68 && traces.at(-1).ms === 150, 'small reduced tween: ' + JSON.stringify(traces.at(-1)) + ' max ' + maxLid);
   const h = settled(e.run(b => b.hold(1000), { reduced: true }));
   await adv(999);
   assert(!h.done, 'reduced hold capped');
@@ -192,6 +198,22 @@ test('12 real rAF loop runs a chained script to the end and then stops', async (
   const seen = frames;
   await new Promise(r => setTimeout(r, 100));
   assert(frames === seen, 'loop kept running while idle');
+});
+
+test('13 partial takeover: the old tween resolves only when its other props finish; traces keep their props', async () => {
+  const { e, adv, traces } = rig();
+  let b;
+  e.run(async x => { b = x; await forever(x); });
+  const both = settled(b.tween({ lid: 60, armReach: 1 }, 200, 'linear'));
+  await adv(50);
+  b.tween({ armReach: 0 }, 50, 'linear'); // takes armReach; lid still moves
+  await flush();
+  assert(!both.done, 'old tween resolved while its lid still moves');
+  const t0 = traces.find(t => t.type === 'tween');
+  assert('armReach' in t0.props, 'trace of the old tween lost armReach: ' + JSON.stringify(t0));
+  await adv(150);
+  near(e.pose.lid, 60, 1e-9, 'lid');
+  assert(both.done, 'old tween not resolved when its lid finished');
 });
 
 done();

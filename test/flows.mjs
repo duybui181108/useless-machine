@@ -99,8 +99,16 @@ await item('Live-region pace (R6)', async set => {
   await sleep(1500);
   for (let i = 0; i < 10; i++) { await p.click(x, y); await sleep(200); }
   await idle(p, 30000); await sleep(700);
-  eq(await status(p), 'The Box switched it off', 'status after 10 Flips');
+  // Who switched it off last decides the text: the Visitor (last kind 'beaten') hears "Switch off", else the Box's line.
+  const lastKind = await p.eval('__box.log.at(-1).kind');
+  eq(await status(p), lastKind === 'beaten' ? 'Switch off' : 'The Box switched it off', `status after 10 Flips (last kind ${lastKind})`);
+  // Deterministic tail: on, then off by the Visitor before the Arm gets there.
+  await p.click(x, y); await sleep(30); await p.click(x, y);
+  eq(await p.eval('__box.log.at(-1).kind'), 'beaten', 'second click kind');
+  await idle(p, 30000); await sleep(700);
+  eq(await status(p), 'Switch off', 'status after the Visitor beat the Box');
   noErr(p);
+  return `last burst kind ${lastKind}`;
 });
 
 await item('Trusted burst: 30 clicks', async set => {
@@ -128,6 +136,8 @@ await item('Double tap on a phone: 2 Flips, no zoom', async set => {
   await sleep(300);
   eq(await p.eval('__box.log.length'), 2, 'log entries');
   eq(await p.eval('visualViewport.scale'), 1, 'visualViewport.scale');
+  // headless Chrome never double-tap zooms, so the scale check alone cannot see a missing touch-action
+  for (const id of ['switch', 'mute']) eq(await p.eval(`getComputedStyle(document.getElementById('${id}')).touchAction`), 'manipulation', `#${id} touch-action`);
   await idle(p, 30000); noErr(p);
 });
 

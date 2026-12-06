@@ -23,9 +23,15 @@ for (const p of pages) {
   const page = await browser.open(`${base}/${p.replace(/^\.?\//, '')}`, { width, height, reduced: opt.reduced });
   let r, t0 = Date.now();
   const plain = opt.noResult || !p.startsWith('test/'); // plain pages (index.html) have no __result: wait 1.5 s, count only console errors
-  try { if (plain) { await new Promise(ok => setTimeout(ok, 1500)); r = { total: 0, failures: [] }; } else while (!(r = await page.eval('window.__result')) && Date.now() - t0 < opt.timeout) await new Promise(ok => setTimeout(ok, 100)); }
-  catch (e) { page.errors.push('eval: ' + e.message); }
+  try {
+    if (plain) { await new Promise(ok => setTimeout(ok, 1500)); r = { total: 0, failures: [] }; }
+    else {
+      while (!(r = await page.eval('window.__result')) && Date.now() - t0 < opt.timeout) await new Promise(ok => setTimeout(ok, 100));
+      await new Promise(ok => setTimeout(ok, 300)); // errors thrown just after done() still count
+    }
+  } catch (e) { page.errors.push('eval: ' + e.message); }
   const f = r ? r.failures.map(x => `${x.name}: ${x.msg}`) : ['timeout: no window.__result'];
+  if (r && !plain && r.total === 0) f.push('no tests ran'); // a result page with 0 tests proves nothing
   f.push(...page.errors);
   if (f.length) { bad++; console.log(`FAIL ${p}: ${f.join('; ')}`); } else console.log(`PASS ${p} (${plain ? 'no result' : r.total + ' tests'})`);
   await page.close();

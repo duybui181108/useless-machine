@@ -47,13 +47,13 @@ export default [
   },
   {
     // "I'll do it MYSELF": mainly after the Visitor beat it to the Switch, so the press often only clicks.
-    id: 'insist', tier: 'interruption', kinds: { beaten: 1, again: 0.3 },
+    id: 'insist', tier: 'interruption', kinds: { beaten: 1, again: 0.7 }, // again 0.7: breaks block-pin/whack ping-pong under fast Flips
     async run(b) {
       await b.tween({ lid: Math.max(b.pose.lid, 40), ...SETTLE }, 120);
       b.whirr(250);
       await b.tween({ armReach: 1 }, 250);
       // A firm jab down onto the lever (positive armAngle bends the finger down). The Switch may already be off: then it only clicks.
-      await Promise.all([b.tween({ armReach: 1.05, armAngle: 12 }, 80), b.flipOff()]);
+      await Promise.all([b.flipOff(), b.tween({ armReach: 1.05, armAngle: 12 }, 80)]); // the jab takes armReach over from flipOff's push
       await b.hold(300);
       await b.tween({ armReach: 0, armAngle: 0 }, 200);
       b.sound('thunk');

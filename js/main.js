@@ -11,7 +11,8 @@ const sw = $('switch'), mute = $('mute');
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug'), force = debug ? params.get('force') : null;
 
-const engine = createEngine({ render: createWriter() });
+const traces = []; // debug only: every tween/hold step, read by test/reduced.mjs
+const engine = createEngine({ render: createWriter(), trace: debug ? s => traces.push(s) : undefined });
 const mood = createMood({ behaviors: BEHAVIORS });
 const sound = createSound();
 const say = createAnnouncer($('status'));
@@ -58,10 +59,12 @@ function start(beh, kind) {
         if (switchOn) setSwitch(false, 'The Box switched it off');
         sound.play('click', { annoyance: a });
       }
-      return b.tween({ lever: 0 }, ms, 'in');
+      const r = b.pose.armReach; // a finger at the lever follows it a little, so the lever never swings away from it
+      return b.tween({ lever: 0, ...(r > 0.95 && r < 1.04 ? { armReach: 1.04 } : {}) }, ms, 'in');
     },
     sound(cue) { if (live()) sound.play(cue, { annoyance: a }); },
-    whirr(ms) { if (live()) sound.whirr(ms / speed, { annoyance: a }); }, // ms at speed 1, like tween and hold
+    // ms at speed 1, like tween and hold; capped under reduced motion, where the Arm swaps instead of travelling
+    whirr(ms) { if (live()) sound.whirr(reduced ? Math.min(ms / speed, 150) : ms / speed, { annoyance: a }); },
     annoyance: a, kind, rng: Math.random, pose: engine.pose,
   });
   engine.run(async b => {
@@ -69,8 +72,10 @@ function start(beh, kind) {
     if (beh.tier === 'calm' && kind === 'flip') await b.hold(100 + Math.random() * 500);
     await beh.run(b);
     await b.home(200); // safety net
-  }, { speed, reduced, extend }).then(() => {
-    if (live() && switchOn) setSwitch(false, 'The Box switched it off'); // criterion 1 even if a Behavior forgot flipOff
+  }, { speed, reduced, extend }).then(ok => {
+    if (!live()) return;
+    if (!ok) engine.run(b => b.home(200), { reduced }); // the Behavior threw (a cancel would have made it stale): still put the Arm away
+    if (switchOn) setSwitch(false, 'The Box switched it off'); // criterion 1 even if a Behavior forgot flipOff
   });
 }
 
@@ -81,7 +86,7 @@ mute.addEventListener('click', () => {
 });
 
 if (debug) window.__box = {
-  pose: engine.pose, log, mood,
+  pose: engine.pose, log, mood, traces,
   isIdle: () => !engine.busy && !switchOn && sw.getAttribute('aria-checked') === 'false'
     && Object.values(engine.pose).every(v => Math.abs(v) < 1e-6),
   state: () => ({ switchOn, armFlipped, busy: engine.busy }),

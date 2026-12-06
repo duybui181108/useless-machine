@@ -2,6 +2,7 @@
 // Recipes: docs/veyr/findings.md 1.2. Nothing here touches navigator.audioSession (the iOS silent switch is respected).
 
 const ON = 0.9;
+const LEAD = 0.005; // s: a cue scheduled at exactly currentTime starts part-way into its envelope and loses its attack
 
 // Each recipe schedules one sound at time t through the helpers x. p = pitch factor, g = peak-gain factor.
 // Chains are built inside-out: x.noise(t, dur, x.filter(..., x.burst(...))) is noise -> filter -> envelope -> bus.
@@ -89,11 +90,13 @@ export function createSound({ makeContext = () => new AudioContext() } = {}) {
   }
 
   const live = () => !!master; // false before unlock and after a failed unlock
+  // iOS 'interrupted' (a call, Siri): the clock is frozen, so cues would queue up and burst on resume. Drop them instead.
+  const audible = () => live() && ctx.state !== 'interrupted';
 
   const api = {
     // Call synchronously inside the Switch's click handler: iOS only starts audio within the gesture.
     unlock() {
-      if (!tried) { tried = true; try { build(); } catch { ctx = master = null; } }
+      if (!tried) { tried = true; try { build(); } catch { try { ctx?.close().catch(() => {}); } catch {} ctx = master = null; } }
       try { if (live() && ctx.state !== 'running') ctx.resume().catch(() => {}); } catch {}
     },
     setMuted(m) {
@@ -102,13 +105,13 @@ export function createSound({ makeContext = () => new AudioContext() } = {}) {
     },
     get muted() { return muted; },
     play(cue, { annoyance: a = 0 } = {}) {
-      if (live() && RECIPES[cue]) try { RECIPES[cue](x, ctx.currentTime, 1 + 0.4 * a, 0.75 + 0.5 * a); } catch {}
+      if (audible() && RECIPES[cue]) try { RECIPES[cue](x, ctx.currentTime + LEAD, 1 + 0.4 * a, 0.75 + 0.5 * a); } catch {}
     },
     whirr(ms, { annoyance: a = 0 } = {}) {
-      if (!live()) return;
+      if (!audible()) return;
       try {
         api.stopWhirr();
-        const t = ctx.currentTime, dur = Math.max(ms, 20) / 1000, f = 140 * (1 + 0.6 * a), peak = 0.25 + 0.25 * a;
+        const t = ctx.currentTime + LEAD, dur = Math.max(ms, 20) / 1000, f = 140 * (1 + 0.6 * a), peak = 0.25 + 0.25 * a;
         const rise = Math.min(0.04, dur / 2), fall = Math.min(0.06, dur - rise);
         const v = x.gain(0);
         v.gain.setValueAtTime(0, t);

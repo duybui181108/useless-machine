@@ -36,8 +36,10 @@ export default [
     id: 'peek-then-flip', tier: 'calm', home: 0.15,
     async run(b) {
       b.sound('creak');
-      await b.tween({ lid: 16 }, 200); // plan says 12; 16 stays out of the edge-on plank zone during the 900 ms stare
-      await b.hold(900);
+      await b.tween({ lid: 8 }, 200); // a real crack
+      await b.tween({ armReach: 0.25, armAngle: -10 }, 250, 'out'); // a fingertip curls over the Lid's edge
+      await b.hold(900); // the stare
+      await b.tween({ armReach: 0, armAngle: 0 }, 100);
       b.sound('thunk');
       await b.tween({ lid: 0 }, 120);
       await b.hold(300);

@@ -11,13 +11,13 @@ body {
   transform-origin: 50% 85%;
 }
 #art-static, #art-moving { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-/* centred on the lever's middle (276,180 in viewBox units), 12 units above LEVER_PIVOT, so it covers the bat and its red tip */
+/* centred at (272.4,178) in viewBox units, 13 above LEVER_PIVOT; 48 units square (never under 48 px), so it covers
+   the bat and its red knob at OFF and at ON at every rig size (test/fit.mjs clicks both knob positions) */
 #switch {
-  position: absolute; left: calc(69% - 24px); top: calc(45% - 24px); min-width: 48px; min-height: 48px;
+  position: absolute; left: 68.1%; top: 44.5%; width: max(48px, 12%); height: max(48px, 12%); transform: translate(-50%, -50%);
   background: transparent; border: 0; padding: 0; cursor: pointer;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
-#switch:active { background: rgba(255, 255, 255, .25); }
 #mute {
   position: fixed; top: 12px; right: 12px; width: 48px; height: 48px; padding: 8px;
   background: transparent; border: 0; border-radius: 50%; color: #3a2a1a; cursor: pointer;
