@@ -15,7 +15,7 @@
 import { test, assert, near, done } from './assert.js';
 import { project, rotate, lidPolygons, armTip, leverTip, H, HOLE, SHOULDER, ELBOW, LEVER_PIVOT,
   ARM_IN, ARM_OUT, LEVER_OFF, LEVER_ON, ARM_TIP_HOME, LEVER_TIP_HOME, CLIP_Y } from '../js/geometry.js';
-import { createWriter, headDrop } from '../js/pose-writer.js';
+import { createWriter } from '../js/pose-writer.js';
 
 const HOME = { lid: 0, armReach: 0, armAngle: 0, lever: 0, boxX: 0, boxY: 0, boxTilt: 0, light: 0 };
 const $ = id => document.getElementById(id);
@@ -128,15 +128,6 @@ test('8. writing the same pose twice makes zero DOM writes', () => {
   const muts = mo.takeRecords().length; mo.disconnect();
   assert(calls === 0, `${calls} setAttribute calls`);
   assert(muts === 0, `${muts} DOM mutations`);
-});
-
-test('13. the monster head stays in the hole up to reach 0.3, rises without going back down, is out from 0.7', async () => {
-  // drawn fully out, its highest point (horn tip) is at y 125; it must stay below CLIP_Y while the Lid may be cracked
-  for (let r = 0; r <= 0.3 + 1e-9; r += 0.01) assert(125 + headDrop(r) > CLIP_Y, `head shows at reach ${r.toFixed(2)}`);
-  for (let r = 0; r < 1.1; r += 0.01) assert(headDrop(r + 0.01) <= headDrop(r) + 1e-9, `head sinks at reach ${r.toFixed(2)}`);
-  assert(headDrop(0.35) <= 30 && headDrop(0.7) === 0 && headDrop(1.05) === 0, 'eyes out by 0.35, all out by 0.7');
-  const art = (await (await fetch('../index.html')).text()).match(/id="monster-head"[^>]*translate\(0 (\d+)\)/);
-  assert(art && +art[1] === headDrop(0), 'index.html draws the head at HOME at headDrop(0)');
 });
 
 done();

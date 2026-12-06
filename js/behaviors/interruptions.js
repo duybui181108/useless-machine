@@ -14,7 +14,9 @@ export default [
       await b.flipOff();
       // The pin: positive armAngle bends the finger down (negative lifts it), and 1.05 plants it on the lever's foot.
       await b.tween({ armReach: 1.05, armAngle: 10 }, 80);
-      await b.hold(1500 + b.rng() * 1000);
+      await b.hold(500);
+      for (let i = 0; i < 3; i++) { await b.tween({ armAngle: 3 }, 110); await b.tween({ armAngle: 10 }, 110); } // pat-pat: good lever
+      await b.hold(400 + b.rng() * 800);
       await b.tween({ armReach: 1, armAngle: 0 }, 100);
       await b.tween({ armReach: 0 }, 150);
       b.sound('thunk');
@@ -55,6 +57,9 @@ export default [
       // A firm jab down onto the lever (positive armAngle bends the finger down). The Switch may already be off: then it only clicks.
       await Promise.all([b.flipOff(), b.tween({ armReach: 1.05, armAngle: 12 }, 80)]); // the jab takes armReach over from flipOff's push
       await b.hold(300);
+      // ow: that jab hurt, so it shakes its hand out before going in
+      await b.tween({ armReach: 0.8, armAngle: 0 }, 120);
+      for (let i = 0; i < 3; i++) { await b.tween({ armAngle: -12 }, 70); await b.tween({ armAngle: 10 }, 70); }
       await b.tween({ armReach: 0, armAngle: 0 }, 200);
       b.sound('thunk');
       await b.tween({ lid: 0 }, 150, 'in');

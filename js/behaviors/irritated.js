@@ -59,16 +59,18 @@ export default [
         b.reduced || b.tween({ lid: 7 }, 50, 'out').then(() => b.tween({ lid: 0 }, 50, 'in'))]);
     },
   },
-  { // switches off, then lowers the Lid onto the half-withdrawn Arm and stares out from under it, giggling
+  { // switches off, then lowers the Lid onto the half-withdrawn Arm and waves bye-bye from under it, giggling
     id: 'troll-close', tier: 'irritated', home: 0.4,
     async run(b) {
       await b.tween({ lid: 70 }, 150);
       await b.tween({ armReach: 1 }, 150);
       await b.flipOff();
-      await b.tween({ armReach: 0.35 }, 200);
-      await b.tween({ lid: 45 }, 200); // not lower: the Arm is drawn in front of the Lid, so below 45 the finger crosses its edge
+      await b.tween({ armReach: 0.5 }, 200);
+      await b.tween({ lid: 45 }, 200); // not lower: the Arm is drawn in front of the Lid, so below 45 the hand crosses its edge
       b.sound('giggle');
-      await b.hold(2000 + b.rng() * 1000);
+      for (let i = 0; i < 3; i++) { await b.tween({ armAngle: -18 }, 150); await b.tween({ armAngle: 8 }, 150); } // bye-bye!
+      await b.tween({ armAngle: 0 }, 120);
+      await b.hold(1000 + b.rng() * 800);
       await b.tween({ armReach: 0 }, 900);
       await b.tween({ lid: 0 }, 300);
     },

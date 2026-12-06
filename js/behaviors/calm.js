@@ -7,6 +7,8 @@ export default [
       await b.tween({ lid: 45 }, 120, 'out');
       await b.tween({ armReach: 1 }, 220);
       await b.flipOff();
+      // ta-da: a proud little wiggle of the fingers, as if that was hard
+      for (let i = 0; i < 2; i++) { await b.tween({ armAngle: -15 }, 90, 'out'); await b.tween({ armAngle: 0 }, 90, 'in'); }
       await b.tween({ armReach: 0 }, 200);
       b.sound('thunk');
       await b.tween({ lid: 0 }, 150, 'in');
@@ -62,8 +64,13 @@ export default [
       b.whirr(1100);
       await b.tween({ lid: 45 }, 700); // plan says 35; 45 so the long Arm travel never crosses the Lid edge
       await gap();
-      await b.tween({ armAngle: -15 }, 0);
-      await b.tween({ armReach: 1, armAngle: 0 }, 1100);
+      // half asleep: it misses, pats the wood short of the lever twice, then finds it
+      await b.tween({ armReach: 0.9, armAngle: 2 }, 900); // hovering just left of the lever
+      await gap();
+      // +15 at reach 0.9 puts the paw down on the wood beside the lever plate
+      for (let i = 0; i < 2; i++) { await b.tween({ armAngle: 15 }, 200, 'in'); await b.tween({ armAngle: 3 }, 260, 'out'); }
+      await b.hold(250);
+      await b.tween({ armReach: 1, armAngle: 0 }, 500);
       await gap();
       await b.flipOff(120);
       await gap();
