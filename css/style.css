@@ -11,9 +11,9 @@ body {
   transform-origin: 50% 85%;
 }
 #art-static, #art-moving { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-/* step 9 sets the exact left/top */
+/* centred on the lever's middle (276,180 in viewBox units), 12 units above LEVER_PIVOT, so it covers the bat and its red tip */
 #switch {
-  position: absolute; left: 60%; top: 45%; min-width: 48px; min-height: 48px;
+  position: absolute; left: calc(69% - 24px); top: calc(45% - 24px); min-width: 48px; min-height: 48px;
   background: transparent; border: 0; padding: 0; cursor: pointer;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }

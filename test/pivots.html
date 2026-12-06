@@ -1,0 +1,115 @@
+<!doctype html>
+<meta charset="utf-8"><title>pivots</title>
+<style>
+  body { margin: 8px; background: #f1e6d2; font: 13px/1.2 system-ui, sans-serif; }
+  #grid { display: grid; grid-template-columns: repeat(3, 320px); gap: 8px; }
+  .cell { position: relative; width: 320px; height: 320px; background: #f6eddd; pointer-events: auto; }
+  .cell svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: auto; }
+  .cell svg.marks { pointer-events: none; }
+  .cell b { position: absolute; left: 6px; top: 4px; }
+</style>
+<div id="grid"></div>
+<script type="module">
+// Clones the real art from index.html into 9 cells, poses each with the real writer, and checks the art against geometry.js.
+import { test, assert, near, done } from './assert.js';
+import { project, rotate, armTip, leverTip, lidPolygons, H, SHOULDER, ELBOW, LEVER_PIVOT, ARM_IN, ARM_OUT, CLIP_Y } from '../js/geometry.js';
+import { createWriter } from '../js/pose-writer.js';
+
+const HOME = { lid: 0, armReach: 0, armAngle: 0, lever: 0, boxX: 0, boxY: 0, boxTilt: 0, light: 0 };
+const POSES = [
+  ['HOME', {}], ['lid 12', { lid: 12 }], ['lid 45', { lid: 45 }], ['lid 80', { lid: 80 }],
+  ['lid 45, reach 0.5', { lid: 45, armReach: 0.5 }], ['lid 45, reach 1, lever 1', { lid: 45, armReach: 1, lever: 1 }],
+  ['lid 45, reach 1, lever 0', { lid: 45, armReach: 1, lever: 0 }], ['lid 25, reach 0.5', { lid: 25, armReach: 0.5 }],
+  ['lid 45, reach 1, angle -20', { lid: 45, armReach: 1, armAngle: -20 }],
+].map(([name, p]) => [name, { ...HOME, ...p }]);
+
+const html = await (await fetch('../index.html')).text();
+const src = new DOMParser().parseFromString(html, 'text/html');
+const NS = 'http://www.w3.org/2000/svg';
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+// Each cell gets its own copy of the art; ids get a "--i" suffix so url(#...) references stay inside the cell.
+const cells = POSES.map(([name, pose], i) => {
+  const cell = document.createElement('div');
+  cell.className = 'cell'; cell.id = `rig--${i}`;
+  for (const id of ['art-static', 'art-moving']) {
+    const svg = document.importNode(src.getElementById(id), true);
+    for (const el of [svg, ...svg.querySelectorAll('*')]) {
+      if (el.id) el.id += `--${i}`;
+      for (const a of el.attributes) if (a.value.includes('url(#')) a.value = a.value.replace(/url\(#([^)]+)\)/g, `url(#$1--${i})`);
+    }
+    cell.append(svg);
+  }
+  const label = document.createElement('b'); label.textContent = `${i + 1}. ${name}`; cell.append(label);
+  document.getElementById('grid').append(cell);
+  const $ = id => document.getElementById(`${id}--${i}`);
+  createWriter({ getElementById: $ })(pose);
+  // Marks: red dots at the pivots (current elbow included), green dot at armTip(pose), dashed line at CLIP_Y.
+  const marks = document.createElementNS(NS, 'svg');
+  marks.setAttribute('viewBox', '0 0 400 400'); marks.setAttribute('class', 'marks');
+  const reach = ARM_IN + pose.armReach * (ARM_OUT - ARM_IN);
+  const [h0, h1] = lidPolygons(0).top.split(' ').map(p => p.split(',').map(Number));
+  const dot = ([x, y], fill) => `<circle cx="${x}" cy="${y}" r="2.6" fill="${fill}" stroke="#fff" stroke-width=".8"/>`;
+  marks.innerHTML = `<path d="M0 ${CLIP_Y}H400" stroke="#06c" stroke-width=".6" stroke-dasharray="3 3"/>` +
+    [SHOULDER, rotate(ELBOW, reach, SHOULDER), LEVER_PIVOT, h0, h1].map(p => dot(p, '#e00')).join('') + dot(armTip(pose), '#0b0');
+  cell.append(marks);
+  return { pose, $, moving: $('art-moving') };
+});
+
+// Position of an element's local point, in viewBox units of its own root SVG.
+const measure = (el, svg) => {
+  const p = new DOMPoint(el.cx.baseVal.value, el.cy.baseVal.value).matrixTransform(el.getScreenCTM()).matrixTransform(svg.getScreenCTM().inverse());
+  return [p.x, p.y];
+};
+const toClient = (svg, [x, y]) => { const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM()); return [p.x, p.y]; };
+const hits = (svg, pt) => document.elementsFromPoint(...toClient(svg, pt));
+
+test('(a) measured #arm-tip equals armTip(pose) within 1.5 in every cell', () => {
+  cells.forEach(({ pose, $, moving }, i) => {
+    const m = measure($('arm-tip'), moving), want = armTip(pose);
+    assert(dist(m, want) <= 1.5, `cell ${i + 1}: measured ${m.map(v => v.toFixed(2))} vs ${want.map(v => v.toFixed(2))}`);
+  });
+});
+
+test('(b) measured #lever-tip equals leverTip(lever) within 1.5 in every cell', () => {
+  cells.forEach(({ pose, $, moving }, i) => {
+    const m = measure($('lever-tip'), moving), want = leverTip(pose.lever);
+    assert(dist(m, want) <= 1.5, `cell ${i + 1}: measured ${m.map(v => v.toFixed(2))} vs ${want.map(v => v.toFixed(2))}`);
+  });
+});
+
+test('(c) cell 6: the fingertip is within 6 units of leverTip(1)', () => {
+  const d = dist(armTip(cells[5].pose), leverTip(1));
+  assert(d <= 6, `distance ${d}`);
+});
+
+test('(d) at HOME no point of a 9x9 grid over the Arm hits the Arm (it is hidden)', () => {
+  const { $, moving } = cells[0], arm = $('arm'), b = arm.getBBox();
+  assert(b.width > 20 && b.height > 20, `Arm HOME box too small: ${b.width}x${b.height}`);
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
+    const pt = [b.x + b.width * i / 8, b.y + b.height * j / 8];
+    const hit = hits(moving, pt).find(e => arm.contains(e));
+    assert(!hit, `HOME Arm hit at ${pt.map(v => v.toFixed(1))}: ${hit && hit.localName}`);
+  }
+});
+
+test('(d control) at full reach a point on the forearm does hit the Arm', () => {
+  const { $, moving } = cells[5], mid = rotate(ELBOW, ARM_OUT, SHOULDER), tip = armTip(cells[5].pose);
+  const pt = [(mid[0] + tip[0]) / 2, (mid[1] + tip[1]) / 2];
+  assert(hits(moving, pt).some(e => $('arm-fore').contains(e)), `no forearm hit at ${pt.map(v => v.toFixed(1))}`);
+});
+
+test('(e) the hole centre hits #lid-top at lid 0 and not at lid 80', () => {
+  const c = project(65, H, 75);
+  assert(hits(cells[0].moving, c).includes(cells[0].$('lid-top')), 'lid 0: hole centre not covered by #lid-top');
+  assert(!hits(cells[3].moving, c).includes(cells[3].$('lid-top')), 'lid 80: hole centre still covered by #lid-top');
+});
+
+test('(f) index.html gzipped is under 40 000 bytes (R13)', async () => {
+  const gz = await new Response(new Blob([html]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  console.log(`index.html: ${html.length} bytes, gzip ${gz.byteLength} bytes`);
+  assert(gz.byteLength < 40000, `gzip ${gz.byteLength}`);
+});
+
+done();
+</script>
