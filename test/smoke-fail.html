@@ -1,0 +1,7 @@
+<!doctype html>
+<meta charset="utf-8"><title>smoke-fail</title>
+<script type="module">
+import { test, assert, done } from './assert.js';
+test('always fails', () => assert(false, 'deliberate failure'));
+done();
+</script>
