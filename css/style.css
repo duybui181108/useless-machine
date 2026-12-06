@@ -1,0 +1,32 @@
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; background: #f1e6d2;
+  min-height: 100vh; min-height: 100svh;
+  display: grid; place-items: center; overflow: hidden;
+}
+#stage { user-select: none; -webkit-user-select: none; }
+#rig {
+  position: relative; aspect-ratio: 1;
+  width: min(92vw, 80vh, 640px); width: min(92vw, 80svh, 640px);
+  transform-origin: 50% 85%;
+}
+#art-static, #art-moving { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* step 9 sets the exact left/top */
+#switch {
+  position: absolute; left: 60%; top: 45%; min-width: 48px; min-height: 48px;
+  background: transparent; border: 0; padding: 0; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+#switch:active { background: rgba(255, 255, 255, .25); }
+#mute {
+  position: fixed; top: 12px; right: 12px; width: 48px; height: 48px; padding: 8px;
+  background: transparent; border: 0; border-radius: 50%; color: #3a2a1a; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+#mute svg { width: 100%; height: 100%; display: block; }
+#mute[aria-pressed="true"] .cross, #mute[aria-pressed="false"] .waves { display: none; }
+:focus-visible { outline: 3px solid #0057d8; outline-offset: 2px; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}

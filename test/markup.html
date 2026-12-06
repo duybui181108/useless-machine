@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8"><title>markup</title>
+<script type="module">
+import { test, assert, done } from './assert.js';
+const doc = new DOMParser().parseFromString(await (await fetch('../index.html')).text(), 'text/html');
+const $ = id => doc.getElementById(id);
+const ids = ['rig','art-static','hole','art-moving','lid','lid-top','lid-edge','lever','lever-tip','arm-clipper','arm','arm-fore','arm-tip','light','switch','mute','status','arm-clip'];
+test('contract ids exist', () => { for (const i of ids) assert($(i), 'missing #' + i); });
+test('lid polygons; tips are circles r=0', () => {
+  assert($('lid-top').localName === 'polygon' && $('lid-edge').localName === 'polygon');
+  for (const i of ['lever-tip','arm-tip']) assert($(i).localName === 'circle' && $(i).getAttribute('r') === '0', i);
+});
+test('z-order in #art-moving', () => {
+  const o = [...$('art-moving').children].map(e => e.id).filter(Boolean);
+  assert(o.join() === 'lid,lever,arm-clipper,light', o.join());
+  assert($('arm-clipper').getAttribute('clip-path') === 'url(#arm-clip)');
+  assert($('arm-clipper').contains($('arm')) && $('arm').contains($('arm-fore')) && $('arm-fore').contains($('arm-tip')));
+  assert($('art-static').contains($('hole')) && $('lid').contains($('lid-top')) && $('lid').contains($('lid-edge')) && $('lever').contains($('lever-tip')));
+});
+test('#switch attributes', () => {
+  const s = $('switch');
+  assert(s.localName === 'button' && s.type === 'button' && s.getAttribute('role') === 'switch');
+  assert(s.getAttribute('aria-checked') === 'false' && s.getAttribute('aria-label') === 'Switch');
+  assert(s.closest('#rig'), 'inside #rig');
+});
+test('#mute attributes', () => {
+  const m = $('mute');
+  assert(m.getAttribute('aria-pressed') === 'true' && m.getAttribute('aria-label') === 'Sound' && m.type === 'button');
+  assert(m.querySelector('svg[aria-hidden="true"]'), 'icon aria-hidden');
+});
+test('#status', () => {
+  const s = $('status');
+  assert(s.textContent === '' && s.getAttribute('role') === 'status' && s.getAttribute('aria-live') === 'polite');
+  assert(!s.closest('button'));
+});
+test('lang and title', () => { assert(doc.documentElement.lang === 'en'); assert(doc.title === 'Useless Box'); });
+test('both SVGs aria-hidden', () => {
+  for (const i of ['art-static','art-moving']) assert($(i).getAttribute('aria-hidden') === 'true' && $(i).getAttribute('focusable') === 'false', i);
+});
+done();
+</script>

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Useless Box</title>
+<meta name="description" content="A box with one switch, and it always switches itself off.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<main id="stage">
+  <div id="rig">
+    <svg id="art-static" viewBox="0 0 400 400" aria-hidden="true" focusable="false">
+      <rect x="70" y="210" width="220" height="120" fill="#b07d4f"/>
+      <rect id="hole" x="90" y="200" width="90" height="20" fill="#1c120a"/>
+    </svg>
+    <svg id="art-moving" viewBox="0 0 400 400" aria-hidden="true" focusable="false">
+      <defs><clipPath id="arm-clip"><rect x="0" y="0" width="400" height="215"/></clipPath></defs>
+      <g id="lid">
+        <polygon id="lid-top" points="90,200 180,200 180,190 90,190" fill="#c99560"/>
+        <polygon id="lid-edge" points="90,200 180,200 180,206 90,206" fill="#8a5a30"/>
+      </g>
+      <g id="lever">
+        <rect x="236" y="190" width="6" height="20" fill="#d33"/>
+        <circle id="lever-tip" cx="239" cy="190" r="0"/>
+      </g>
+      <g id="arm-clipper" clip-path="url(#arm-clip)">
+        <g id="arm">
+          <rect x="130" y="215" width="6" height="40" fill="#eee"/>
+          <g id="arm-fore">
+            <rect x="130" y="180" width="6" height="35" fill="#eee"/>
+            <circle id="arm-tip" cx="133" cy="180" r="0"/>
+          </g>
+        </g>
+      </g>
+      <circle id="light" cx="100" cy="300" r="6" fill="#e22" opacity="0"/>
+    </svg>
+    <button id="switch" type="button" role="switch" aria-checked="false" aria-label="Switch"></button>
+  </div>
+  <button id="mute" type="button" aria-pressed="true" aria-label="Sound">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/>
+      <path class="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>
+      <path class="cross" d="M16 9l5 6M21 9l-5 6"/>
+    </svg>
+  </button>
+  <p id="status" class="sr-only" role="status" aria-live="polite"></p>
+</main>
+</body>
+</html>

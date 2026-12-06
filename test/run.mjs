@@ -5,6 +5,7 @@ import { launch, serve } from './cdp.mjs';
 const a = process.argv.slice(2), opt = { timeout: 60000 }, pages = [];
 for (let i = 0; i < a.length; i++) {
   if (a[i] === '--reduced') opt.reduced = true;
+  else if (a[i] === '--no-result') opt.noResult = true;
   else if (a[i] === '--headed') opt.headed = true;
   else if (a[i] === '--viewport') opt.viewport = a[++i];
   else if (a[i] === '--base') opt.base = a[++i];
@@ -21,11 +22,12 @@ let bad = 0;
 for (const p of pages) {
   const page = await browser.open(`${base}/${p.replace(/^\.?\//, '')}`, { width, height, reduced: opt.reduced });
   let r, t0 = Date.now();
-  try { while (!(r = await page.eval('window.__result')) && Date.now() - t0 < opt.timeout) await new Promise(ok => setTimeout(ok, 100)); }
+  const plain = opt.noResult || !p.startsWith('test/'); // plain pages (index.html) have no __result: wait 1.5 s, count only console errors
+  try { if (plain) { await new Promise(ok => setTimeout(ok, 1500)); r = { total: 0, failures: [] }; } else while (!(r = await page.eval('window.__result')) && Date.now() - t0 < opt.timeout) await new Promise(ok => setTimeout(ok, 100)); }
   catch (e) { page.errors.push('eval: ' + e.message); }
   const f = r ? r.failures.map(x => `${x.name}: ${x.msg}`) : ['timeout: no window.__result'];
   f.push(...page.errors);
-  if (f.length) { bad++; console.log(`FAIL ${p}: ${f.join('; ')}`); } else console.log(`PASS ${p} (${r.total} tests)`);
+  if (f.length) { bad++; console.log(`FAIL ${p}: ${f.join('; ')}`); } else console.log(`PASS ${p} (${plain ? 'no result' : r.total + ' tests'})`);
   await page.close();
 }
 await browser.close(); await srv?.close();
