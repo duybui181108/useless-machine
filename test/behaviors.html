@@ -1,0 +1,116 @@
+<!doctype html>
+<meta charset="utf-8"><title>behaviors</title>
+<!-- ?file=calm|irritated|furious|interruptions|all  &reduced=1  &full=1 (registry counts, steps 11-15) -->
+<script type="module">
+import { test, assert, mulberry32, done } from './assert.js';
+import { createEngine } from '../js/engine.js';
+import { BEHAVIORS } from '../js/behaviors/index.js';
+
+const q = new URLSearchParams(location.search);
+const file = q.get('file') || 'all', reduced = q.get('reduced') === '1', full = q.has('full');
+const TIER = { calm: 'calm', irritated: 'irritated', furious: 'furious', interruptions: 'interruption' };
+const drive = file === 'all' ? BEHAVIORS : BEHAVIORS.filter(b => b.tier === TIER[file]);
+const regular = BEHAVIORS.filter(b => b.tier !== 'interruption');
+const RANGE = { lid: [0, 85], armReach: [0, 1.05], armAngle: [-30, 30], lever: [0, 1], boxX: [-6, 6], boxY: [-6, 6], boxTilt: [-4, 4], light: [0, 1] };
+const LIMIT = 15000, TICK = 16, E = 1e-9;
+
+// A macrotask yield drains every pending microtask, so script continuations run between fake ticks.
+const yieldTask = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
+
+// Fake-time rig: manual engine, ticks every 16 ms, a stub extend shaped like main.js's, per-tick invariant checks.
+function rig(seed = 1) {
+  let now = 0, cur = null;
+  const e = createEngine({ manual: true, trace: s => cur?.trace.push(s) });
+  const rng = mulberry32(seed);
+  e.tick(0);
+  function check() {
+    if (!cur) return;
+    const p = e.pose, err = m => cur.errors.length < 5 && cur.errors.push(`t=${now - cur.t0}: ${m}`);
+    for (const k in RANGE) if (!(p[k] >= RANGE[k][0] - E && p[k] <= RANGE[k][1] + E)) err(`${k}=${p[k]} out of range`);
+    if (p.armReach > 0.1 && p.lid < 20) err(`armReach ${p.armReach.toFixed(3)} with lid ${p.lid.toFixed(2)} < 20`);
+    if (reduced && (p.boxX || p.boxY || p.boxTilt)) err(`box moved under reduced: ${p.boxX},${p.boxY},${p.boxTilt}`);
+  }
+  // kind/on mirror the conductor: on = Switch logically on when the run starts.
+  function start(beh, { speed = 1, on = true, kind = beh.tier === 'interruption' ? 'again' : 'flip' } = {}) {
+    const rec = cur = { id: beh.id, flipOffs: [], sounds: [], trace: [], errors: [], t0: now, done: false };
+    const extend = b => ({
+      flipOff(ms = 50) { rec.flipOffs.push({ ...e.pose }); return b.tween({ lever: 0 }, ms, 'in'); },
+      sound: cue => rec.sounds.push(cue),
+      whirr: ms => rec.sounds.push('whirr:' + ms),
+      annoyance: (speed - 1) / 0.6, kind, rng, pose: e.pose,
+    });
+    // Same as main.js's script minus the calm pre-hold and the safety-net home().
+    e.run(async b => { b.tween({ lever: on ? 1 : 0 }, 60, 'out'); await beh.run(b); }, { speed, reduced, extend })
+      .then(ok => { rec.done = true; rec.ok = ok; rec.ms = now - rec.t0; rec.end = { ...e.pose }; });
+    return rec;
+  }
+  async function step() { now += TICK; e.tick(now); check(); await yieldTask(); }
+  async function finish(rec) { while (!rec.done && now - rec.t0 < LIMIT) await step(); return rec; }
+  async function advance(ms) { const end = now + ms; while (now < end) await step(); }
+  return { e, rng, start, finish, advance };
+}
+
+function verify(rec, { regularBeh, timed }) {
+  const name = rec.id;
+  assert(rec.done, `${name}: did not finish within ${LIMIT} ms`);
+  assert(rec.ok === true, `${name}: run resolved ${rec.ok}`);
+  assert(!rec.errors.length, `${name}: ${rec.errors.join(' | ')}`);
+  for (const k in rec.end) assert(Math.abs(rec.end[k]) < 1e-6, `${name}: ends with ${k}=${rec.end[k]}, not HOME`);
+  const n = rec.flipOffs.length;
+  assert(regularBeh ? n === 1 : n >= 1, `${name}: flipOff called ${n} times`);
+  for (const p of rec.flipOffs) assert(p.armReach >= 0.9 && p.lid >= 20, `${name}: flipOff at armReach ${p.armReach}, lid ${p.lid}`);
+  if (timed) assert(rec.ms >= 400 && rec.ms <= 6000, `${name}: took ${rec.ms} ms at speed 1`);
+  if (reduced) for (const t of rec.trace.filter(t => t.type === 'tween')) { // holds stay long: the pause is the joke
+    assert(!(t.ms > 150 + E), `${name}: tween of ${t.ms} ms under reduced`);
+    assert(t.ease !== 'overshoot', `${name}: overshoot under reduced`);
+  }
+}
+
+const sig = rec => rec.trace.filter(t => t.type === 'tween')
+  .map(t => Object.entries(t.props).map(([p, [, to]]) => p + Math.round(to / 5) * 5).join('+')).join(',');
+
+test('registry shape and unique ids', () => {
+  const ids = BEHAVIORS.map(b => b.id);
+  assert(new Set(ids).size === ids.length, 'duplicate ids: ' + ids);
+  for (const b of BEHAVIORS) {
+    assert(typeof b.id === 'string' && typeof b.run === 'function', `bad entry ${b.id}`);
+    if (b.tier === 'interruption') assert(typeof b.kinds?.beaten === 'number' && typeof b.kinds?.again === 'number', `${b.id}: kinds`);
+    else assert(['calm', 'irritated', 'furious'].includes(b.tier) && b.home >= 0 && b.home <= 1, `${b.id}: tier/home`);
+  }
+  assert(drive.length > 0, `no Behaviors for file=${file}`);
+});
+
+if (file === 'all' && full) test('registry counts: >= 10 regular, exactly 3 interruptions', () => {
+  const nInt = BEHAVIORS.filter(b => b.tier === 'interruption').length;
+  assert(BEHAVIORS.length - nInt >= 10, `${BEHAVIORS.length - nInt} regular`);
+  assert(nInt === 3, `${nInt} interruptions`);
+});
+
+const sigs = new Map();
+for (const beh of drive) {
+  const intr = beh.tier === 'interruption';
+  for (const speed of [1, 1.6]) for (const on of intr ? [true, false] : [true])
+    test(`${beh.id} from HOME, speed ${speed}${intr ? ', switch ' + (on ? 'on' : 'off') : ''}`, async () => {
+      const r = rig(7), rec = await r.finish(r.start(beh, { speed, on, kind: on ? 'again' : 'beaten' }));
+      verify(rec, { regularBeh: !intr, timed: speed === 1 });
+      if (speed === 1 && on) sigs.set(beh.id, sig(rec));
+    });
+  if (intr) for (let i = 0; i < 6; i++) for (const on of [true, false]) test(`${beh.id} from mid-pose ${i}, switch ${on ? 'on' : 'off'}`, async () => {
+    assert(regular.length, 'no regular Behaviors to take mid-poses from');
+    const r = rig(100 + i), src = regular[Math.floor(r.rng() * regular.length)];
+    const dry = rig(100 + i), dryRec = await dry.finish(dry.start(src)); // its length, so the cut lands mid-run
+    const pre = r.start(src);
+    await r.advance(Math.floor(r.rng() * dryRec.ms));
+    assert(!pre.errors.length, `${src.id} before the cut: ${pre.errors.join(' | ')}`);
+    const rec = await r.finish(r.start(beh, { on, kind: on ? 'again' : 'beaten' }));
+    verify(rec, { regularBeh: false, timed: false });
+  });
+}
+
+test('trace signatures differ between Behaviors', () => {
+  const seen = new Map();
+  for (const [id, s] of sigs) { assert(!seen.has(s), `${id} and ${seen.get(s)} share signature ${s}`); seen.set(s, id); }
+});
+
+await done();
+</script>

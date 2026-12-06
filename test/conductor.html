@@ -1,0 +1,115 @@
+<!doctype html>
+<meta charset="utf-8"><title>conductor</title>
+<body>
+<script type="module">
+import { test, assert, near, mulberry32, done } from './assert.js';
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function until(cond, ms, what) {
+  const t0 = performance.now();
+  while (!cond()) { if (performance.now() - t0 > ms) throw new Error(`timeout after ${ms} ms: ${what}`); await sleep(10); }
+}
+
+// Fresh same-origin iframe per test, so Annoyance and the never-twice guard start clean.
+const errs = [];
+async function load(query = 'debug') {
+  document.querySelector('iframe')?.remove();
+  const f = document.createElement('iframe');
+  f.style.cssText = 'width:420px;height:520px;border:0';
+  f.src = '../index.html' + (query ? '?' + query : '');
+  const loaded = new Promise(r => { f.onload = r; });
+  document.body.append(f);
+  await loaded;
+  const w = f.contentWindow, d = f.contentDocument;
+  w.addEventListener('error', e => errs.push('error: ' + e.message));
+  w.addEventListener('unhandledrejection', e => errs.push('unhandledrejection: ' + e.reason));
+  const sw = d.getElementById('switch'), status = d.getElementById('status');
+  return { w, d, box: w.__box, sw, status, click: () => sw.click(), checked: () => sw.getAttribute('aria-checked') };
+}
+const idle = (x, ms = 8000) => until(() => x.box.isIdle(), ms, 'idle ' + JSON.stringify(x.box.state()));
+
+test('0 no debug hook without ?debug', async () => {
+  const x = await load('');
+  assert(x.w.__box === undefined, '__box is set without ?debug');
+});
+
+test('1 Flip: on at once, announced, then idle and switched off by the Box', async () => {
+  const x = await load();
+  assert(x.box.isIdle(), 'not idle at load');
+  x.click();
+  assert(x.checked() === 'true', 'aria-checked ' + x.checked());
+  await until(() => x.status.textContent === 'Switch on', 600, 'status "Switch on"');
+  await idle(x);
+  assert(x.checked() === 'false', 'aria-checked after idle ' + x.checked());
+  await until(() => x.status.textContent === 'The Box switched it off', 1000, 'status "The Box switched it off", got ' + x.status.textContent);
+  const e = x.box.log[0];
+  assert(e.kind === 'flip' && e.tier !== 'interruption', 'log ' + JSON.stringify(e));
+});
+
+test('2 Flip then a click 50 ms later: beaten, interruption tier, then idle', async () => {
+  const x = await load();
+  x.click(); await sleep(50); x.click();
+  const e = x.box.log.at(-1);
+  assert(x.box.log.length === 2 && e.kind === 'beaten' && e.tier === 'interruption', 'log ' + JSON.stringify(x.box.log));
+  assert(x.checked() === 'false', 'Visitor switched it off');
+  await idle(x);
+});
+
+test('3 click after the Arm flipped it off: again', async () => {
+  const x = await load();
+  x.click();
+  await until(() => x.box.state().armFlipped, 4000, 'armFlipped');
+  assert(x.box.state().busy, 'Behavior already finished');
+  x.click();
+  const e = x.box.log.at(-1);
+  assert(e.kind === 'again' && e.tier === 'interruption', 'log ' + JSON.stringify(e));
+  await idle(x);
+});
+
+test('4 six Flips 300 ms apart: Annoyance rises and drives speed', async () => {
+  const x = await load();
+  for (let i = 0; i < 6; i++) { x.click(); await sleep(300); }
+  const log = x.box.log;
+  assert(log.length === 6, 'log length ' + log.length);
+  for (let i = 0; i < 6; i++) {
+    near(log[i].speed, 1 + 0.6 * log[i].annoyance, 1e-12, `speed ${i}`);
+    if (i) assert(log[i].annoyance > log[i - 1].annoyance, `annoyance ${log.map(e => e.annoyance.toFixed(3))}`);
+    assert(log[i].reduced === x.w.matchMedia('(prefers-reduced-motion: reduce)').matches, 'reduced flag ' + log[i].reduced);
+  }
+  await idle(x);
+});
+
+test('5 ?force=<id> forces every pick; play(id) is a forced Flip', async () => {
+  const x = await load('debug&force=quick-dismissal');
+  x.click(); await sleep(50); x.click();
+  assert(x.box.log.map(e => e.id + '/' + e.kind).join() === 'quick-dismissal/flip,quick-dismissal/beaten', JSON.stringify(x.box.log));
+  await idle(x);
+  const y = await load();
+  y.box.play('insist');
+  assert(y.box.log[0].id === 'insist' && y.box.log[0].kind === 'flip', JSON.stringify(y.box.log));
+  assert(y.checked() === 'true', 'play() switches on');
+  await idle(y);
+});
+
+test('6 mute toggles aria-pressed', async () => {
+  const x = await load();
+  const m = x.d.getElementById('mute');
+  m.click(); assert(m.getAttribute('aria-pressed') === 'false', 'after 1st click');
+  x.click(); // unlock while muted must not throw
+  m.click(); assert(m.getAttribute('aria-pressed') === 'true', 'after 2nd click');
+  assert(typeof x.box.audio.state === 'function' && typeof x.box.audio.masterGain === 'function', 'audio hook');
+  await idle(x);
+});
+
+test('7 a hundred fast clicks end idle with no errors', async () => {
+  const x = await load(), rng = mulberry32(42);
+  for (let i = 0; i < 100; i++) { x.click(); await sleep(rng() * 150); }
+  await idle(x, 15000);
+  assert(x.checked() === 'false' && !x.box.state().switchOn, 'switch state');
+  assert(x.box.log.some(e => e.kind === 'beaten') && x.box.log.some(e => e.kind === 'again'), 'both Interruption kinds seen');
+});
+
+test('8 no errors in the iframe', () => { assert(!errs.length, errs.join(' | ')); });
+
+await done();
+</script>
