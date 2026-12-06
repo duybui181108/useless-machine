@@ -50,3 +50,10 @@ Contracts and gotchas that a finished step reported for later steps. Briefs for 
 ## From step 3 (scaffold) — for steps 9, 16, 19
 - `test/run.mjs` treats any page outside `test/`, or any page with `--no-result`, as a plain page: it waits 1.5 s and fails only on console errors or exceptions.
 - `#switch` is placed at `left: 60%; top: 45%` as a placeholder; step 9 sets it over the drawn lever. `body { overflow: hidden }` guarantees no scroll; step 16 may revisit.
+
+## From steps 11–14 (Behaviors) — for steps 15–20 and review
+- All 14 Behaviors are registered; `behaviors.html?file=all&full=1` passes, also with `reduced=1`.
+- `armAngle` sign in this art: **negative lifts the finger, positive presses down** (the plan assumed the opposite for "press"). `block-pin` and `insist` press with `armReach` 1.05 and `armAngle` +10/+12. `half-flip-tease` uses −20 for its flick.
+- Known visual limit for review: `troll-close` holds the Arm at reach 0.5 under a Lid of 25°, and the finger is drawn over the Lid's front edge (the Arm is always in front of the Lid).
+- `__box` (with `?debug`) is not defined the instant `open()` returns; wait ~800 ms or poll before calling it.
+- `shot()` in `test/cdp.mjs` throws ENOENT if `test/out/` is missing; create the folder first.
