@@ -1,4 +1,4 @@
-// Irritated Behaviors (5-9): wait-then-strike, half-flip-tease, fake-out, lid-clap, troll-close.
+// Irritated Behaviors: wait-then-strike, half-flip-tease, fake-out, lid-clap, troll-close.
 export default [
   { // the long stare, then a sudden SNAP
     id: 'wait-then-strike', tier: 'irritated', home: 0.4,

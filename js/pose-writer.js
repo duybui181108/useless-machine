@@ -1,5 +1,5 @@
 // The only code that writes the Box's pose into the art (ADR 0001).
-import { lidPolygons, SHOULDER, ELBOW, LEVER_PIVOT, ARM_IN, ARM_OUT, LEVER_OFF, LEVER_ON } from './geometry.js';
+import { lidPolygons, SHOULDER, ELBOW, LEVER_PIVOT, armDeg, leverDeg } from './geometry.js';
 
 const f = n => n.toFixed(2);
 const rot = (deg, [x, y]) => `rotate(${f(deg)} ${f(x)} ${f(y)})`;
@@ -15,9 +15,9 @@ export function createWriter(doc = document) {
     const lid = lidPolygons(p.lid);
     set(lidTop, 'points', lid.top);
     set(lidEdge, 'points', lid.edge);
-    set(arm, 'transform', rot(ARM_IN + p.armReach * (ARM_OUT - ARM_IN), SHOULDER));
+    set(arm, 'transform', rot(armDeg(p.armReach), SHOULDER));
     set(fore, 'transform', rot(p.armAngle, ELBOW));
-    set(lever, 'transform', rot(LEVER_OFF + p.lever * (LEVER_ON - LEVER_OFF), LEVER_PIVOT));
+    set(lever, 'transform', rot(leverDeg(p.lever), LEVER_PIVOT));
     set(light, 'opacity', f(p.light));
     // 1 viewBox unit is 0.25 % of the square rig.
     const t = `translate(${f(p.boxX / 4)}%, ${f(p.boxY / 4)}%) rotate(${f(p.boxTilt)}deg)`;

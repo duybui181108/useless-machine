@@ -14,7 +14,7 @@ export function rotate([x, y], deg, [cx, cy]) {
 export const W = 220, H = 120, D = 150;
 export const HOLE = { x0: 20, x1: 110, z0: 30, z1: 120 };
 // The Lid overlaps the hole by 2 on the front and sides; it hinges on the hole's back edge.
-export const LID = { x0: 18, x1: 112, z0: 28, zb: HOLE.z1, t: 6 };
+const LID = { x0: 18, x1: 112, z0: 28, zb: HOLE.z1, t: 6 };
 
 // The Arm and lever move in the plane z = ARM_Z, parallel to the screen, so 2D rotate() is exact.
 const ARM_Z = 75;
@@ -37,16 +37,18 @@ export function lidPolygons(deg) {
 const LEVER_LEN = 30, LEVER_TILT = 25;
 export const LEVER_PIVOT = project(170, H, ARM_Z);
 export const LEVER_OFF = 0, LEVER_ON = -2 * LEVER_TILT;
+export const leverDeg = lever => LEVER_OFF + lever * (LEVER_ON - LEVER_OFF);
 export const LEVER_TIP_HOME = rotate([LEVER_PIVOT[0], LEVER_PIVOT[1] - LEVER_LEN], LEVER_TILT, LEVER_PIVOT);
-export const leverTip = lever => rotate(LEVER_TIP_HOME, LEVER_OFF + lever * (LEVER_ON - LEVER_OFF), LEVER_PIVOT);
+export const leverTip = lever => rotate(LEVER_TIP_HOME, leverDeg(lever), LEVER_PIVOT);
 
 // Arm: designed in its OUT pose (upper arm up through the hole, forearm hooked right onto the lever tip at ON),
 // then folded back by ARM_OUT degrees to HOME, where all of it lies below CLIP_Y.
 export const SHOULDER = project(108, 60, ARM_Z);
 export const ARM_IN = 0, ARM_OUT = 95; // clockwise out, so past full reach the fingertip pushes the lever right
+export const armDeg = armReach => ARM_IN + armReach * (ARM_OUT - ARM_IN);
 export const ELBOW = rotate(project(60, 128, ARM_Z), -ARM_OUT, SHOULDER);
 export const ARM_TIP_HOME = rotate(leverTip(1), -ARM_OUT, SHOULDER);
 
 export function armTip({ armReach = 0, armAngle = 0 }) {
-  return rotate(rotate(ARM_TIP_HOME, armAngle, ELBOW), ARM_IN + armReach * (ARM_OUT - ARM_IN), SHOULDER);
+  return rotate(rotate(ARM_TIP_HOME, armAngle, ELBOW), armDeg(armReach), SHOULDER);
 }

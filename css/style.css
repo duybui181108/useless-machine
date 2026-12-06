@@ -8,25 +8,23 @@ body {
   display: grid; place-items: center; overflow: hidden;
 }
 #stage { position: relative; user-select: none; -webkit-user-select: none; }
-#art-scene { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #rig {
   position: relative; aspect-ratio: 1;
   width: min(92vw, 80vh, 640px); width: min(92vw, 80svh, 640px);
   transform-origin: 50% 85%;
 }
-#art-static, #art-moving { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#art-scene, #art-static, #art-moving { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* centred at (272.4,178) in viewBox units, 13 above LEVER_PIVOT; 48 units square (never under 48 px), so it covers
    the bat and its red knob at OFF and at ON at every rig size (test/fit.mjs clicks both knob positions) */
 #switch {
   position: absolute; left: 68.1%; top: 44.5%; width: max(48px, 12%); height: max(48px, 12%); transform: translate(-50%, -50%);
   background: transparent; border: 0; padding: 0; cursor: pointer;
-  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 #mute {
   position: fixed; top: 12px; right: 12px; width: 48px; height: 48px; padding: 8px;
   background: rgba(28, 18, 8, .62); border: 2px solid rgba(255, 244, 214, .5); border-radius: 10px; color: #fff4d6; cursor: pointer;
-  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
+#switch, #mute { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 #mute svg { width: 100%; height: 100%; display: block; }
 #mute[aria-pressed="true"] .cross, #mute[aria-pressed="false"] .waves { display: none; }
 :focus-visible { outline: 3px solid #1f1306; outline-offset: 2px; box-shadow: 0 0 0 7px rgba(255, 244, 214, .9); }

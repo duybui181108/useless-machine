@@ -4,12 +4,15 @@
 const ON = 0.9;
 const LEAD = 0.005; // s: a cue scheduled at exactly currentTime starts part-way into its envelope and loses its attack
 
+// A band-passed noise tap with a squared decay: the building block of click and clack.
+const tap = (x, t, hz, q, peak, decay) => x.noise(t, decay + 0.005, x.filter('bandpass', hz, q, x.burst(t, peak, 0.001, decay)));
+
 // Each recipe schedules one sound at time t through the helpers x. p = pitch factor, g = peak-gain factor.
 // Chains are built inside-out: x.noise(t, dur, x.filter(..., x.burst(...))) is noise -> filter -> envelope -> bus.
 const RECIPES = {
   click(x, t, p, g) { // Farnell switch click, two stages
-    x.noise(t, 0.035, x.filter('bandpass', 4000 * p, 10, x.burst(t, 3.5 * g, 0.001, 0.03)));
-    x.noise(t + 0.006, 0.035, x.filter('bandpass', 4000 * p, 10, x.burst(t + 0.006, 1.5 * g, 0.001, 0.03)));
+    tap(x, t, 4000 * p, 10, 3.5 * g, 0.03);
+    tap(x, t + 0.006, 4000 * p, 10, 1.5 * g, 0.03);
   },
   thunk(x, t, p, g) { // kick-like pitch drop plus a low noise tap
     const o = x.osc('triangle', t, 0.13, x.ramp(t, 0.9 * g, 0.002, 0.12));
@@ -18,8 +21,8 @@ const RECIPES = {
     x.noise(t, 0.045, x.filter('lowpass', 120 * p, 1, x.burst(t, 1.5 * g, 0.001, 0.04)));
   },
   clack(x, t, p, g) { // wooden tap and its bounce
-    x.noise(t, 0.025, x.filter('bandpass', 700 * p, 2, x.burst(t, 3 * g, 0.001, 0.02)));
-    x.noise(t + 0.03, 0.025, x.filter('bandpass', 700 * p, 2, x.burst(t + 0.03, 1.5 * g, 0.001, 0.02)));
+    tap(x, t, 700 * p, 2, 3 * g, 0.02);
+    tap(x, t + 0.03, 700 * p, 2, 1.5 * g, 0.02);
   },
   creak(x, t, p, g) { // wobbling sawtooth through a wooden band
     const o = x.osc('sawtooth', t, 0.3, x.filter('bandpass', 500 * p, 3, x.ramp(t, 0.5 * g, 0.03, 0.3)));

@@ -1,4 +1,4 @@
-// Calm Behaviors (1-4). Lids open to 45 before the Arm rises past 0.3 (the Arm draws in front of the Lid).
+// Calm Behaviors. Lids open to 45 before the Arm rises past 0.3 (the Arm draws in front of the Lid).
 export default [
   {
     id: 'quick-dismissal', tier: 'calm', home: 0.5, spread: 1.0,
@@ -19,7 +19,7 @@ export default [
     id: 'hesitant', tier: 'calm', home: 0.1,
     async run(b) {
       b.sound('creak');
-      await b.tween({ lid: 45 }, 250); // plan says 40; 45 keeps the finger clear of the Lid
+      await b.tween({ lid: 45 }, 250); // 45 keeps the finger clear of the Lid
       b.whirr(400);
       await b.tween({ armReach: 0.45 }, 400, 'out');
       await b.hold(500);
@@ -62,7 +62,7 @@ export default [
       const gap = () => (b.reduced ? b.hold(600) : undefined);
       b.sound('creak');
       b.whirr(1100);
-      await b.tween({ lid: 45 }, 700); // plan says 35; 45 so the long Arm travel never crosses the Lid edge
+      await b.tween({ lid: 45 }, 700); // 45, so the long Arm travel never crosses the Lid edge
       await gap();
       // half asleep: it misses, pats the wood short of the lever twice, then finds it
       await b.tween({ armReach: 0.9, armAngle: 2 }, 900); // hovering just left of the lever

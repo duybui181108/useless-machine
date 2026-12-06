@@ -1,4 +1,4 @@
-// Furious Behaviors (step 13): the Box at its angriest.
+// Furious Behaviors: the Box at its angriest.
 export default [
   {
     id: 'quadruple-clap', tier: 'furious', home: 0.85,
