@@ -1,4 +1,4 @@
-// Calm Behaviors (step 11 adds hesitant, peek-then-flip, sluggish).
+// Calm Behaviors (1-4). Lids open to 45 before the Arm rises past 0.3 (the Arm draws in front of the Lid).
 export default [
   {
     id: 'quick-dismissal', tier: 'calm', home: 0.5, spread: 1.0,
@@ -10,6 +10,65 @@ export default [
       await b.tween({ armReach: 0 }, 200);
       b.sound('thunk');
       await b.tween({ lid: 0 }, 150, 'in');
+    },
+  },
+  {
+    // The Arm creeps out, backs off, then does it anyway.
+    id: 'hesitant', tier: 'calm', home: 0.1,
+    async run(b) {
+      b.sound('creak');
+      await b.tween({ lid: 45 }, 250); // plan says 40; 45 keeps the finger clear of the Lid
+      b.whirr(400);
+      await b.tween({ armReach: 0.45 }, 400, 'out');
+      await b.hold(500);
+      await b.tween({ armReach: 0.35 }, 150); // the flinch
+      await b.hold(400);
+      b.whirr(250);
+      await b.tween({ armReach: 1 }, 250);
+      await b.flipOff();
+      await b.tween({ armReach: 0 }, 300);
+      b.sound('thunk');
+      await b.tween({ lid: 0 }, 200);
+    },
+  },
+  {
+    // Peeks, stares, shuts the Lid, thinks it over, then strikes.
+    id: 'peek-then-flip', tier: 'calm', home: 0.15,
+    async run(b) {
+      b.sound('creak');
+      await b.tween({ lid: 16 }, 200); // plan says 12; 16 stays out of the edge-on plank zone during the 900 ms stare
+      await b.hold(900);
+      b.sound('thunk');
+      await b.tween({ lid: 0 }, 120);
+      await b.hold(300);
+      b.sound('clack');
+      b.whirr(270);
+      await b.tween({ lid: 60 }, 90, 'overshoot');
+      await b.tween({ armReach: 1 }, 180);
+      await b.flipOff();
+      await b.tween({ armReach: 0 }, 180);
+      b.sound('thunk');
+      await b.tween({ lid: 0 }, 120);
+    },
+  },
+  {
+    // Everything in slow motion; under reduced the 150 ms cap is beaten with holds between beats.
+    id: 'sluggish', tier: 'calm', home: 0.05,
+    async run(b) {
+      const gap = () => (b.reduced ? b.hold(600) : undefined);
+      b.sound('creak');
+      b.whirr(1100);
+      await b.tween({ lid: 45 }, 700); // plan says 35; 45 so the long Arm travel never crosses the Lid edge
+      await gap();
+      await b.tween({ armAngle: -15 }, 0);
+      await b.tween({ armReach: 1, armAngle: 0 }, 1100);
+      await gap();
+      await b.flipOff(120);
+      await gap();
+      await b.tween({ armReach: 0 }, 1000);
+      await gap();
+      b.sound('thunk');
+      await b.tween({ lid: 0 }, 900, 'in');
     },
   },
 ];
