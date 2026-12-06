@@ -1,0 +1,134 @@
+<!doctype html>
+<meta charset="utf-8"><title>writer</title>
+<!-- Own fixture with the contract ids, so this page does not depend on index.html. -->
+<div id="rig">
+  <svg id="art-static" viewBox="0 0 400 400"><path id="hole" d="M0 0"/></svg>
+  <svg id="art-moving" viewBox="0 0 400 400">
+    <defs><clipPath id="arm-clip"><rect x="0" y="0" width="400" height="191.25"/></clipPath></defs>
+    <g id="lid"><polygon id="lid-top"/><polygon id="lid-edge"/></g>
+    <g id="lever"><circle id="lever-tip" r="0"/></g>
+    <g id="arm-clipper" clip-path="url(#arm-clip)"><g id="arm"><g id="arm-fore"><circle id="arm-tip" r="0"/></g></g></g>
+    <circle id="light" r="4"/>
+  </svg>
+</div>
+<script type="module">
+import { test, assert, near, done } from './assert.js';
+import { project, rotate, lidPolygons, armTip, leverTip, H, HOLE, SHOULDER, ELBOW, LEVER_PIVOT,
+  ARM_IN, ARM_OUT, LEVER_OFF, LEVER_ON, ARM_TIP_HOME, LEVER_TIP_HOME, CLIP_Y } from '../js/geometry.js';
+import { createWriter } from '../js/pose-writer.js';
+
+const HOME = { lid: 0, armReach: 0, armAngle: 0, lever: 0, boxX: 0, boxY: 0, boxTilt: 0, light: 0 };
+const $ = id => document.getElementById(id);
+const pts = s => s.trim().split(/\s+/).map(p => p.split(',').map(Number));
+const f = n => n.toFixed(2);
+const rot = (deg, [x, y]) => `rotate(${f(deg)} ${f(x)} ${f(y)})`;
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const ANGLES = Array.from({ length: 18 }, (_, i) => i * 5); // 0..85
+
+test('1. HOME writes the expected strings', () => {
+  createWriter(document)(HOME);
+  const lid = lidPolygons(0);
+  assert($('lid-top').getAttribute('points') === lid.top, 'lid-top points');
+  assert($('lid-edge').getAttribute('points') === lid.edge, 'lid-edge points');
+  assert($('arm').getAttribute('transform') === rot(ARM_IN, SHOULDER), 'arm: ' + $('arm').getAttribute('transform'));
+  assert($('arm-fore').getAttribute('transform') === rot(0, ELBOW), 'arm-fore: ' + $('arm-fore').getAttribute('transform'));
+  assert($('lever').getAttribute('transform') === rot(LEVER_OFF, LEVER_PIVOT), 'lever: ' + $('lever').getAttribute('transform'));
+  assert($('light').getAttribute('opacity') === '0.00', 'light opacity');
+  assert($('rig').style.transform === 'translate(0%, 0%) rotate(0deg)', 'rig: ' + $('rig').style.transform);
+});
+
+test('1b. a non-HOME pose maps reach, angle, lever, light and box offset', () => {
+  createWriter(document)({ lid: 30, armReach: 0.5, armAngle: -20, lever: 1, boxX: 4, boxY: -2, boxTilt: 3, light: 0.75 });
+  assert($('lid-top').getAttribute('points') === lidPolygons(30).top, 'lid-top points');
+  assert($('arm').getAttribute('transform') === rot(ARM_IN + 0.5 * (ARM_OUT - ARM_IN), SHOULDER), 'arm');
+  assert($('arm-fore').getAttribute('transform') === rot(-20, ELBOW), 'arm-fore');
+  assert($('lever').getAttribute('transform') === rot(LEVER_ON, LEVER_PIVOT), 'lever');
+  assert($('light').getAttribute('opacity') === '0.75', 'light');
+  assert($('rig').style.transform === 'translate(1%, -0.5%) rotate(3deg)', 'rig: ' + $('rig').style.transform);
+});
+
+test('2. the two hinge vertices of the Lid top stay put for every angle', () => {
+  const [h0, h1] = pts(lidPolygons(0).top);
+  for (const a of ANGLES) {
+    const [p0, p1] = pts(lidPolygons(a).top);
+    near(dist(p0, h0), 0, 0.01, `hinge 0 at ${a}`); near(dist(p1, h1), 0, 0.01, `hinge 1 at ${a}`);
+  }
+});
+
+test('3. the front-edge vertices rise strictly (sy falls) as the Lid opens', () => {
+  let prev = null;
+  for (const a of ANGLES) {
+    const p = pts(lidPolygons(a).top);
+    if (prev) for (const i of [2, 3]) assert(p[i][1] < prev[i][1], `vertex ${i} at ${a}: ${p[i][1]} !< ${prev[i][1]}`);
+    prev = p;
+  }
+});
+
+test('3b. the edge hangs 6 units under the front of the Lid top', () => {
+  for (const a of ANGLES) {
+    const t = pts(lidPolygons(a).top), e = pts(lidPolygons(a).edge);
+    near(dist(e[0], t[2]), 0, 0.01, `edge shares front-right at ${a}`); near(dist(e[1], t[3]), 0, 0.01, `edge shares front-left at ${a}`);
+    const drop = dist(e[1], e[2]); // projected length of the 6-unit thickness
+    assert(drop > 1 && drop < 6.5, `edge thickness on screen at ${a}: ${drop}`);
+  }
+});
+
+test('4. the closed Lid covers the hole', () => {
+  const t = pts(lidPolygons(0).top), xs = t.map(p => p[0]), ys = t.map(p => p[1]);
+  for (const [x, z] of [[HOLE.x0, HOLE.z0], [HOLE.x1, HOLE.z0], [HOLE.x1, HOLE.z1], [HOLE.x0, HOLE.z1]]) {
+    const [sx, sy] = project(x, H, z);
+    assert(sx >= Math.min(...xs) && sx <= Math.max(...xs) && sy >= Math.min(...ys) && sy <= Math.max(...ys), `hole corner ${x},${z} outside`);
+  }
+});
+
+test('5. the Arm tip at HOME is under the top face (hidden)', () => {
+  const [, y] = armTip({ armReach: 0 });
+  assert(y > CLIP_Y, `tip y ${y} <= CLIP_Y ${CLIP_Y}`);
+  assert(dist(armTip({ armReach: 0, armAngle: 0 }), ARM_TIP_HOME) < 0.01, 'ARM_TIP_HOME');
+  assert(ELBOW[1] > CLIP_Y, 'elbow hidden at HOME');
+});
+
+test('6. at full reach the fingertip is on the lever tip at ON', () => {
+  const d = dist(armTip({ armReach: 1, armAngle: 0 }), leverTip(1));
+  assert(d <= 6, `distance ${d}`);
+});
+
+test('6b. past full reach the fingertip moves right, pushing the lever toward OFF', () => {
+  assert(armTip({ armReach: 1.05, armAngle: 0 })[0] > armTip({ armReach: 1, armAngle: 0 })[0], 'tip moves left');
+});
+
+test('6c. the Arm leaves the Box only through the hole, at every reach', () => {
+  const lo = project(HOLE.x0, H, 75)[0], hi = project(HOLE.x1, H, 75)[0];
+  for (let r = 0; r <= 1.05001; r += 0.05) {
+    const a = ARM_IN + r * (ARM_OUT - ARM_IN);
+    const poly = [SHOULDER, rotate(ELBOW, a, SHOULDER), armTip({ armReach: r, armAngle: 0 })];
+    for (let i = 0; i < 2; i++) {
+      const [p, q] = [poly[i], poly[i + 1]];
+      if ((p[1] - CLIP_Y) * (q[1] - CLIP_Y) >= 0) continue;
+      const x = p[0] + (q[0] - p[0]) * (CLIP_Y - p[1]) / (q[1] - p[1]);
+      assert(x > lo + 5 && x < hi - 5, `reach ${r.toFixed(2)} segment ${i} crosses the top at x ${x.toFixed(1)}, hole ${lo}..${hi}`);
+    }
+  }
+});
+
+test('7. the lever tip moves sideways between OFF and ON', () => {
+  assert(Math.abs(leverTip(0)[0] - leverTip(1)[0]) > 10, 'lever tip x barely moves');
+  assert(dist(leverTip(0), LEVER_TIP_HOME) < 0.01, 'LEVER_TIP_HOME');
+  assert(leverTip(1)[0] < leverTip(0)[0], 'ON must tilt toward the hole (left)');
+});
+
+test('8. writing the same pose twice makes zero DOM writes', () => {
+  const write = createWriter(document);
+  const pose = { lid: 40, armReach: 0.7, armAngle: 10, lever: 0.3, boxX: 2, boxY: 1, boxTilt: -2, light: 0.5 };
+  write(pose);
+  const orig = Element.prototype.setAttribute; let calls = 0;
+  const mo = new MutationObserver(() => {}); mo.observe($('rig'), { attributes: true, subtree: true });
+  Element.prototype.setAttribute = function (...a) { calls++; return orig.apply(this, a); };
+  try { write({ ...pose }); } finally { Element.prototype.setAttribute = orig; }
+  const muts = mo.takeRecords().length; mo.disconnect();
+  assert(calls === 0, `${calls} setAttribute calls`);
+  assert(muts === 0, `${muts} DOM mutations`);
+});
+
+done();
+</script>
