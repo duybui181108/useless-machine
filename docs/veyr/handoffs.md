@@ -28,6 +28,25 @@ Contracts and gotchas that a finished step reported for later steps. Briefs for 
 - A soft limiter sits after the compressor (ceiling 0.857). The whirr is the loudest voice; tune by ear later.
 - Tests that are about the unlock must keep the real autoplay policy (`launch()` default); `launch({autoplay:true})` exists for other tests.
 
+## From step 9 (art) — for steps 11–14, 16
+- The Arm is always drawn in front of the Lid. Open the Lid to **at least 45° before `armReach` passes about 0.3**, or the finger crosses in front of the Lid's front edge.
+- Between 0° and about 14° the Lid is seen almost edge-on and reads as a thin plank: fine in quick passes, avoid long holds there.
+- Above reach ~0.9 the elbow shows at the hole and the finger lies flat over the top face toward the Switch.
+- The lamp is at (258, 238); it shows only when `light` > 0.
+- `#switch` is centred on the lever's middle (276,180), not on `LEVER_PIVOT`; step 16's 4 % tolerance covers it.
+- `test/shot.mjs <page> <out.png> [--viewport WxH]` takes a screenshot; `test/out/` is git-ignored.
+
+## From step 10 (conductor, registry) — for steps 11–15
+- Each Behavior file's default export is an array. Regular entry: `{ id, tier: 'calm'|'irritated'|'furious', home, spread?, weight?, async run(b) }`. Interruption entry: `{ id, tier: 'interruption', kinds: { beaten, again }, async run(b) }`. Ids and homes must match the step 5 fixture (see "From step 5").
+- `b` = engine `tween, hold, home, speed, reduced` + `flipOff(ms = 50)` (returns the lever tween to 0), `sound(cue)`, `whirr(ms)` (ms at speed 1; the conductor divides by speed), `annoyance`, `kind` (`'flip'|'beaten'|'again'`), `rng`, `pose` (the live `engine.pose`: read `b.pose.lid` when you need it, never cache it at the start).
+- Stale side effects are guarded: `flipOff`, `sound`, `whirr` act only while their run is current.
+- `calm.js` already holds a working `quick-dismissal`, `interruptions.js` a working `insist`; `irritated.js` and `furious.js` export `[]`. Steps 11–14 replace their file's contents and keep those working entries' behaviour.
+- `test/behaviors.html?file=<calm|irritated|furious|interruptions|all>[&reduced=1][&full=1]` is each step's check. `full=1` fails until all 14 exist (expected before group E is merged).
+- The signature check also runs under `reduced=1`: two Behaviors whose only difference is shake will collide there. Make reduced variants distinct by timing or poses.
+- Interruption scripts must not lower the Lid while `armReach > 0.1`; mid-pose tests run with the Switch both on and off.
+- After any run the conductor forces the Switch off if it is still on (safety net), so a Behavior that forgets `flipOff` would still pass criterion 1 — but the test checks that each Behavior flips the Switch itself.
+- `index.html?debug` exposes `window.__box` with `play(id)`, which runs the click logic with a forced Behavior.
+
 ## From step 3 (scaffold) — for steps 9, 16, 19
 - `test/run.mjs` treats any page outside `test/`, or any page with `--no-result`, as a plain page: it waits 1.5 s and fails only on console errors or exceptions.
 - `#switch` is placed at `left: 60%; top: 45%` as a placeholder; step 9 sets it over the drawn lever. `body { overflow: hidden }` guarantees no scroll; step 16 may revisit.

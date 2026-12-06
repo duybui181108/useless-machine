@@ -22,6 +22,8 @@ Task: web "Useless Box" (see docs/veyr/brief.md).
 - exec 6 done → js/geometry.js, js/pose-writer.js, test/writer.html (Opus 5.5 high, substituting Fable; Lid hinge fixed at the hole's back edge; 3 mutations caught)
 - exec 7 done → js/sound.js, test/sound.html, test/sounds.html (Opus 5.5 high, substituting Fable; added a soft limiter after the plan's clipping test failed 14/100 renders)
 - exec 8 done → js/announce.js, test/announce.html (Sonnet 5.5 medium)
+- exec 9 done → index.html (SVG art), css/style.css (#switch), test/pivots.html, test/shot.mjs (Opus 5.5 high, substituting Fable). Main session looked at test/out/pivots.png and home.png: Lid hinges at the hole's back edge, fingertip meets the lever ball at reach 1, Arm rises from the hole; Lid at 25° with the Arm out overlaps as warned. Art 2.5 KB gzipped.
+- exec 10 done → js/main.js, js/behaviors/{index,calm,irritated,furious,interruptions}.js, test/behaviors.html, test/conductor.html (Opus 5.5 high, substituting Fable). All 12 test pages rerun together on `main` with steps 9+10 merged: PASS.
 - (history) plan 3 decide first attempt: STOPPED. The `veyr:fable-max` agent hit the Fable usage limit (resets 2026-12-08 14:00 Asia/Ho_Chi_Minh). No decision.md yet. The user chose to rerun step 3 on Opus 5.5 high (`veyr:opus-high`): substitution, list it under "Models used".
 
 ## Where the workflow stumbled
