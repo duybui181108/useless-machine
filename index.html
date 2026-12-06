@@ -11,14 +11,10 @@
 </head>
 <body>
 <main id="stage">
-  <div id="rig">
-    <!-- Art drawn with geometry.js project(); moving parts are drawn at HOME (Arm folded, lever OFF). -->
-    <svg id="art-static" viewBox="0 0 400 400" aria-hidden="true" focusable="false">
-      <defs>
+  <!-- the scenery stays put when the Box shakes, so it lives outside #rig -->
+  <svg id="art-scene" viewBox="0 0 400 400" aria-hidden="true" focusable="false">
+    <defs>
         <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eceae2"/><stop offset="1" stop-color="#a7a398"/></linearGradient>
-        <linearGradient id="plank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dfa15a"/><stop offset=".85" stop-color="#bd7c3c"/><stop offset="1" stop-color="#a86a30"/></linearGradient>
-        <linearGradient id="plank-top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3c886"/><stop offset="1" stop-color="#dca762"/></linearGradient>
-        <linearGradient id="plank-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9672e"/><stop offset="1" stop-color="#7f4a1d"/></linearGradient>
         <linearGradient id="post-g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e0a35d"/><stop offset=".45" stop-color="#c3843f"/><stop offset="1" stop-color="#8f5524"/></linearGradient>
         <pattern id="cobble" width="36" height="24" patternUnits="userSpaceOnUse">
           <rect width="36" height="24" fill="#7d796f"/>
@@ -34,7 +30,8 @@
           <path d="M-12 8q4 4 9 1M6 6q4 3 8-1" fill="none" stroke="#2c6a1d" stroke-width="1.4"/>
         </g>
         <g id="post"><path d="M0 160V97a5 5 0 0 1 10 0v63z" fill="url(#post-g)" stroke="#3d2511" stroke-width="1.8"/><path d="M2.5 99v57" stroke="#f2c27e" stroke-width="1.2" stroke-linecap="round"/></g>
-      </defs>
+      
+    </defs>
       <g id="trees"><use href="#tree" x="24" y="62"/><use href="#tree" x="54" y="70"/><use href="#tree" x="84" y="62"/><use href="#tree" x="114" y="70"/><use href="#tree" x="144" y="62"/><use href="#tree" x="174" y="70"/><use href="#tree" x="204" y="62"/><use href="#tree" x="234" y="70"/><use href="#tree" x="264" y="62"/><use href="#tree" x="294" y="70"/><use href="#tree" x="324" y="62"/><use href="#tree" x="354" y="70"/></g>
       <path d="M18 162h366" stroke="#2f5d1c" stroke-width="7" opacity=".25" stroke-linecap="round"/>
       <g id="fence" stroke="#3d2511" stroke-width="1.8">
@@ -56,6 +53,14 @@
         <path d="M12 196l3-6 3 6 3-7 3 7"/><path d="M372 230l3-6 3 6 3-7 3 7"/><path d="M60 372l3-6 3 6 3-7 3 7"/><path d="M318 380l3-6 3 6 3-7 3 7"/>
       </g>
       <path d="M80 330H292L360 292l14 10-70 40H96z" fill="#2b2620" opacity=".32"/>
+  </svg>
+  <div id="rig">
+    <!-- Art drawn with geometry.js project(); moving parts are drawn at HOME (Arm folded, lever OFF). -->
+    <svg id="art-static" viewBox="0 0 400 400" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="plank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dfa15a"/><stop offset=".85" stop-color="#bd7c3c"/><stop offset="1" stop-color="#a86a30"/></linearGradient>
+        <linearGradient id="plank-top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3c886"/><stop offset="1" stop-color="#dca762"/></linearGradient>
+        <linearGradient id="plank-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9672e"/><stop offset="1" stop-color="#7f4a1d"/></linearGradient></defs>
       <!-- the Box: planks, iron corners; drawn with geometry.js project() -->
       <polygon points="70,210 290,210 306.24,200.63 86.24,200.63" fill="url(#plank-top)"/>
       <polygon points="86.24,200.63 306.24,200.63 322.48,191.25 102.48,191.25" fill="url(#plank-top)"/>
